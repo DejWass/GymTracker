@@ -11,7 +11,10 @@ export function formatPreviousSets(sets: readonly PreviousSet[]): string {
   if (sets.length === 0) return '';
   const assisted = sets.some((s) => (s.weightKg ?? 0) < 0);
   const suffix = assisted ? ' dopomoc' : '';
-  const reps = (s: PreviousSet) => String(s.reps ?? '–');
+  // A timed set shows the seconds held where a normal one shows repetitions.
+  const reps = (s: PreviousSet) => (s.durationSeconds != null ? `${s.durationSeconds} s` : String(s.reps ?? '–'));
+  // A hold without any load is just its seconds.
+  if (sets.every((s) => s.durationSeconds != null && !s.weightKg)) return sets.map(reps).join(' / ');
   const sameWeight = sets.every((s) => s.weightKg === sets[0]!.weightKg);
   if (sameWeight) return `${weight(sets[0]!.weightKg)} kg${suffix} × ${sets.map(reps).join(' / ')}`;
   return sets.map((s) => `${weight(s.weightKg)} kg × ${reps(s)}`).join(' · ') + suffix;

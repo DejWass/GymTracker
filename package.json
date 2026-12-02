@@ -16,6 +16,7 @@
     "db:stop": "supabase stop",
     "db:reset": "supabase db reset",
     "db:seed-sql": "node scripts/gen-seed-sql.mjs",
+    "db:equipment-sql": "node scripts/import-equipment.mjs",
     "db:types": "supabase gen types --schema public > src/lib/database.types.ts",
     "env:local": "node scripts/write-local-env.mjs"
   },

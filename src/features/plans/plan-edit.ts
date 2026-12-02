@@ -1,4 +1,4 @@
-import type { Plan } from './types';
+import type { Plan, TrackingType } from './types';
 
 // Pure functions over the plan being edited. Nothing here talks to the server; keys come from the caller.
 
@@ -7,6 +7,8 @@ export interface EditExercise {
   exerciseId: string;
   name: string;
   primaryMuscle: string;
+  /** Timed: `repsMin`/`repsMax` are the target hold in seconds and RIR does not apply. */
+  trackingType: TrackingType;
   sets: number;
   repsMin: number;
   repsMax: number;
@@ -55,6 +57,7 @@ export function fromPlan(plan: Plan | null, newKey: NewKey): EditDay[] {
       exerciseId: e.exerciseId,
       name: e.name,
       primaryMuscle: e.primaryMuscle,
+      trackingType: e.trackingType ?? 'reps',
       sets: e.sets,
       repsMin: e.repsMin,
       repsMax: e.repsMax,
@@ -137,7 +140,7 @@ export const moveDay = (days: readonly EditDay[], dayKey: string, direction: -1 
 export function addExercise(
   days: readonly EditDay[],
   dayKey: string,
-  exercise: { id: string; name: string; primaryMuscle: string },
+  exercise: { id: string; name: string; primaryMuscle: string; trackingType?: TrackingType },
   key: string,
 ): EditDay[] {
   return mapDay(days, dayKey, (d) =>
@@ -152,9 +155,11 @@ export function addExercise(
               exerciseId: exercise.id,
               name: exercise.name,
               primaryMuscle: exercise.primaryMuscle,
+              trackingType: exercise.trackingType ?? 'reps',
               sets: 3,
-              repsMin: 8,
-              repsMax: 12,
+              // A hold of half a minute to a minute, or the usual 8 to 12 repetitions.
+              repsMin: exercise.trackingType === 'duration' ? 30 : 8,
+              repsMax: exercise.trackingType === 'duration' ? 60 : 12,
               rirMin: 1,
               rirMax: 2,
               restSeconds: DEFAULT_REST,
@@ -184,8 +189,10 @@ export function patchExercise(days: readonly EditDay[], dayKey: string, exercise
       if (e.key !== exerciseKey) return e;
       const next = { ...e, ...patch };
       next.sets = clamp(next.sets, 1, 20);
-      next.repsMin = clamp(next.repsMin, 1, 100);
-      next.repsMax = clamp(next.repsMax, 1, 100);
+      // Seconds for a hold go further than repetitions do.
+      const [low, high] = e.trackingType === 'duration' ? [5, 900] : [1, 100];
+      next.repsMin = clamp(next.repsMin, low, high);
+      next.repsMax = clamp(next.repsMax, low, high);
       if (next.repsMin > next.repsMax) {
         if (patch.repsMin !== undefined) next.repsMax = next.repsMin;
         else next.repsMin = next.repsMax;

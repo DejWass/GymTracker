@@ -1,4 +1,4 @@
-import type { WeightConvention } from '../plans/types';
+import type { TrackingType, WeightConvention } from '../plans/types';
 
 export type TargetSnapshot = Record<string, string | number | boolean | null>;
 
@@ -12,6 +12,9 @@ export interface HistorySet {
   setNumber: number;
   weightKg: number | null;
   reps: number | null;
+  /** How this set was measured when it was logged, and the seconds held when it was timed. */
+  trackingType: TrackingType;
+  durationSeconds: number | null;
   rir: number | null;
   rirUnknown: boolean;
   equipment: string | null;

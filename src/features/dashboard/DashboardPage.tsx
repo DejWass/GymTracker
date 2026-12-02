@@ -228,6 +228,7 @@ function DayExercises({ day, lastSets }: { day: PlanDay; lastSets: ReturnType<ty
               </div>
               <p className="shrink-0 text-sm text-zinc-400 tabular-nums">
                 {exercise.sets} × {exercise.repsMin}–{exercise.repsMax}
+                {exercise.trackingType === 'duration' && ' s'}
                 {exercise.supersetKey !== null && <span className="sr-only">, superset</span>}
               </p>
             </li>

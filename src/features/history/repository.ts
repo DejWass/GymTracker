@@ -1,6 +1,6 @@
 import { localDb, readCache, writeCache } from '../../lib/local-db';
 import { supabase } from '../../lib/supabase';
-import type { WeightConvention } from '../plans/types';
+import type { WeightConvention, TrackingType } from '../plans/types';
 import { applyOutbox } from './model';
 import type { HistorySession, TargetSnapshot } from './types';
 
@@ -10,7 +10,7 @@ export const HISTORY_LIMIT = 60;
 
 const COLUMNS = `id, day_label, started_at, completed_at, bodyweight_kg, revision,
   workout_sets ( id, exercise_id, exercise_name, weight_convention, primary_muscle, exercise_position,
-                 set_number, weight_kg, reps, rir, rir_unknown, equipment, equipment_id, drop_set, completed, warmup, target_snapshot )`;
+                 set_number, weight_kg, reps, rir, rir_unknown, equipment, equipment_id, tracking_type, duration_seconds, drop_set, completed, warmup, target_snapshot )`;
 
 function completedSessions(userId: string) {
   // user_id filter matters: RLS also returns sessions shared by group members.
@@ -47,6 +47,8 @@ async function fetchRecent(userId: string): Promise<HistorySession[]> {
       rirUnknown: s.rir_unknown,
       equipment: s.equipment,
       equipmentId: s.equipment_id,
+      trackingType: s.tracking_type as TrackingType,
+      durationSeconds: s.duration_seconds,
       dropSet: s.drop_set,
       completed: s.completed,
       warmup: s.warmup,

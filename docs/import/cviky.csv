@@ -1,0 +1,64 @@
+id;nazev;partie;vaha
+crunch;Cable Crunch;abs;machine
+hanging_leg_raise;Hanging Leg Raise;abs;added_load
+machine_crunch;Machine Crunch;abs;machine
+barbell_curl;Barbell Curl;biceps;total
+cable_curl;Cable Curl;biceps;machine
+db_curl;Dumbbell Curl;biceps;per_hand
+hammer_curl;Hammer Curl;biceps;per_hand
+curl;Incline Dumbbell Curl;biceps;per_hand
+preacher_curl;Preacher Curl;biceps;machine
+seated_calf;Seated Calf Raise;calves;machine
+calf;Standing Calf Raise;calves;machine
+bench_press;Bench Press;chest;total
+dip;Dips;chest;added_load
+db_bench_press;Dumbbell Bench Press;chest;per_hand
+incline_fly;Hammer Strength Incline Fly;chest;machine
+cable_fly;High-to-Low Cable Fly;chest;machine
+incline_bench_press;Incline Bench Press;chest;total
+incline_db_press;Low Incline Dumbbell Press;chest;per_hand
+machine_chest_press;Machine Chest Press;chest;machine
+pec_deck;Pec Deck;chest;machine
+seated_cable_fly;Seated Cable Fly;chest;machine
+db_shoulder_press;Dumbbell Shoulder Press;front_delts;per_hand
+machine_shoulder_press;Machine Shoulder Press;front_delts;machine
+overhead_press;Overhead Press;front_delts;total
+hip_thrust;Hip Thrust;glutes;total
+deadlift;Deadlift;hamstrings;total
+lying_leg_curl;Lying Leg Curl;hamstrings;machine
+rdl;Romanian Deadlift;hamstrings;total
+leg_curl;Seated Leg Curl;hamstrings;machine
+cable_lateral_raise;Cable Lateral Raise;lateral_delts;machine
+db_lateral_raise;Dumbbell Lateral Raise;lateral_delts;per_hand
+lateral_raise;Incline Lateral Raise;lateral_delts;per_hand
+chin_up;Chin-Ups;lats;added_load
+lat_pulldown;Lat Pulldown;lats;machine
+pull_up;Pull-Ups;lats;added_load
+straight_arm_pulldown;Straight-Arm Pulldown;lats;machine
+back_squat;Back Squat;quadriceps;total
+bulgarian_split_squat;Bulgarian Split Squat;quadriceps;per_hand
+hack_squat;Hack Squat;quadriceps;machine
+leg_extension;Leg Extension;quadriceps;machine
+leg_press;Leg Press;quadriceps;machine
+lunge;Walking Lunge;quadriceps;per_hand
+rear_fly;Chest Supported Rear Delt Fly;rear_delts;per_hand
+face_pull;Face Pull;rear_delts;machine
+reverse_pec_deck;Reverse Pec Deck;rear_delts;machine
+cable_pushdown;Cable Triceps Pushdown;triceps;machine
+db_overhead_extension;Dumbbell Overhead Triceps Extension;triceps;per_hand
+extension;Overhead Cable Triceps Extension;triceps;machine
+skull_crusher;Skull Crusher;triceps;total
+barbell_row;Barbell Row;upper_back;total
+db_row;Dumbbell Row;upper_back;per_hand
+machine_row;Machine Row;upper_back;machine
+tbar_row;T-Bar Row;upper_back;total
+row;Wide Grip Seated Cable Row;upper_back;machine
+back_extension;Back Extension;lower_back;added_load
+back_extension_hold;Isometric Back Extension Hold;lower_back;added_load
+prone_row;Prone Row (Lying T-Bar Row);upper_back;machine
+assisted_pull_up;Assisted Pull-Ups;lats;assisted_load
+assisted_chin_up;Assisted Chin-Ups;lats;assisted_load
+assisted_dip;Assisted Dips;chest;assisted_load
+hip_abduction;Hip Abduction;glutes;machine
+hip_adduction;Hip Adduction;adductors;machine
+belt_squat;Belt Squat;quadriceps;machine

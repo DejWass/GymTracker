@@ -10,7 +10,8 @@ import { exerciseStats, weeklySetsByMuscle, type TrendPoint } from './stats';
 
 const shortDate = new Intl.DateTimeFormat('cs-CZ', { day: 'numeric', month: 'numeric' });
 const kg = (value: number | null) => (value === null ? '–' : formatNumber(Math.round(value * 10) / 10));
-const setLabel = (p: TrendPoint) => `${kg(p.weightKg)} × ${p.reps ?? '–'}`;
+const setLabel = (p: TrendPoint) =>
+  p.durationSeconds !== null ? (p.weightKg ? `${kg(p.weightKg)} × ${p.durationSeconds} s` : `${p.durationSeconds} s`) : `${kg(p.weightKg)} × ${p.reps ?? '–'}`;
 const TREND_ROWS = 6;
 const CHART_POINTS = 12;
 
@@ -18,11 +19,13 @@ const CHART_POINTS = 12;
  * Best set per workout as a line. Plots the 1RM estimate when every workout has one, otherwise the
  * weight of the best set, so the line never mixes two measures.
  */
-function TrendChart({ name, trend }: { name: string; trend: readonly TrendPoint[] }) {
+function TrendChart({ name, trend, assisted, timed }: { name: string; trend: readonly TrendPoint[]; assisted: boolean; timed: boolean }) {
   const recent = trend.slice(-CHART_POINTS);
   const estimate = recent.every((p) => p.e1rm !== null);
+  // Holds are compared by time at the same load; once the load changes, the load is what moved.
+  const holdTime = timed && recent.every((p) => (p.weightKg ?? 0) === (recent[0]!.weightKg ?? 0));
   const points = recent.flatMap((p) => {
-    const value = estimate ? p.e1rm : p.weightKg;
+    const value = estimate ? p.e1rm : holdTime ? p.durationSeconds : p.weightKg;
     return value === null ? [] : [{ value, date: shortDate.format(new Date(p.completedAt)) }];
   });
   if (points.length < 2) return null;
@@ -42,14 +45,15 @@ function TrendChart({ name, trend }: { name: string; trend: readonly TrendPoint[
   const y = (value: number) => (max === min ? (top + height - bottom) / 2 : top + (1 - (value - min) / span) * (height - top - bottom));
   const first = points[0]!;
   const last = points[points.length - 1]!;
-  const measure = estimate ? 'odhad 1RM' : 'váha nejlepší série';
+  const measure = estimate ? 'odhad 1RM' : holdTime ? 'nejdelší výdrž' : assisted ? 'dopomoc v nejlepší sérii' : 'váha nejlepší série';
+  const unit = holdTime ? 's' : 'kg';
 
   return (
     <figure className="px-3 pb-1">
       <svg
         viewBox={`0 0 ${width} ${height}`}
         role="img"
-        aria-label={`${name}, ${measure}: z ${kg(first.value)} kg (${first.date}) na ${kg(last.value)} kg (${last.date})`}
+        aria-label={`${name}, ${measure}: z ${kg(first.value)} ${unit} (${first.date}) na ${kg(last.value)} ${unit} (${last.date})`}
         className="w-full"
       >
         <line x1={left} x2={width - right} y1={top} y2={top} className="stroke-zinc-800" />
@@ -65,7 +69,7 @@ function TrendChart({ name, trend }: { name: string; trend: readonly TrendPoint[
         {points.map((p, i) => (
           <circle key={i} cx={x(i)} cy={y(p.value)} r={4} strokeWidth={2} className="fill-emerald-400 stroke-zinc-900">
             <title>
-              {p.date}: {kg(p.value)} kg
+              {p.date}: {kg(p.value)} {unit}
             </title>
           </circle>
         ))}
@@ -80,7 +84,8 @@ function TrendChart({ name, trend }: { name: string; trend: readonly TrendPoint[
         </text>
       </svg>
       <figcaption className="text-xs text-zinc-400">
-        {estimate ? 'Odhad 1RM v kg' : 'Váha nejlepší série v kg'}, posledních {points.length} tréninků
+        {estimate ? 'Odhad 1RM v kg' : holdTime ? 'Nejdelší výdrž v sekundách' : assisted ? 'Dopomoc v kg (méně je lépe)' : 'Váha nejlepší série v kg'}, posledních{' '}
+        {points.length} tréninků
       </figcaption>
     </figure>
   );
@@ -164,15 +169,16 @@ export function ProgressPage() {
                           <span className="shrink-0 text-right text-sm tabular-nums">
                             <span className="block">nejlepší {setLabel(exercise.best)}</span>
                             <span className="block text-xs text-zinc-400">
-                              {exercise.best.e1rm === null ? 'bez odhadu 1RM' : `odhad 1RM ${kg(exercise.best.e1rm)} kg`}
+                              {exercise.timed ? 'cvik na čas' : exercise.best.e1rm === null ? 'bez odhadu 1RM' : `odhad 1RM ${kg(exercise.best.e1rm)} kg`}
                             </span>
                           </span>
                         </summary>
-                        <TrendChart name={exercise.name} trend={exercise.trend} />
+                        <TrendChart name={exercise.name} trend={exercise.trend} assisted={exercise.weightConvention === 'assisted_load'} timed={exercise.timed} />
                         <table className="mb-2 w-full px-4 text-sm tabular-nums">
                           <caption className="px-3 pb-1 text-left text-xs text-zinc-400">
                             Nejlepší série v posledních trénincích
                             {exercise.weightConvention === 'added_load' && '. Odhad 1RM počítá s tělesnou váhou, bez ní chybí.'}
+                            {exercise.weightConvention === 'assisted_load' && '. Váha je dopomoc: méně je lépe, odhad 1RM se nepočítá.'}
                           </caption>
                           <tbody>
                             {exercise.trend.slice(-TREND_ROWS).reverse().map((point) => (

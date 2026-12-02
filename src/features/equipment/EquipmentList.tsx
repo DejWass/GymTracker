@@ -4,8 +4,8 @@ import { useAsync } from '../../lib/use-async';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { Button, ErrorNote } from '../../ui/controls';
 import { useUserId } from '../auth/auth-context';
-import { hasName, orderEquipment } from './order';
-import { addEquipment, EquipmentError, listEquipment, removeEquipment, renameEquipment, setFavorite } from './repository';
+import { hasName, orderEquipment, orderForExercise } from './order';
+import { addEquipment, EquipmentError, linkEquipment, listEquipment, removeEquipment, renameEquipment, setFavorite } from './repository';
 import type { Equipment } from './types';
 
 const iconButton = 'flex size-11 shrink-0 items-center justify-center rounded-lg text-zinc-400 active:bg-zinc-800 disabled:text-zinc-700';
@@ -23,13 +23,15 @@ interface Props {
   onSelect?: (equipment: { id: string; name: string } | null) => void;
   /** Management mode: own machines can be renamed and deleted. */
   manage?: boolean;
+  /** Picking for this exercise: machines linked to it are offered first, and a machine added here gets linked. */
+  exerciseId?: string;
 }
 
 /**
  * The shared machine list: search, favourites on top, add what is missing.
  * Used both as the picker during a workout and as the management screen.
  */
-export function EquipmentList({ selectedId, onSelect, manage = false }: Props) {
+export function EquipmentList({ selectedId, onSelect, manage = false, exerciseId }: Props) {
   const userId = useUserId();
   const list = useAsync(userId, () => listEquipment(userId));
   const [query, setQuery] = useState('');
@@ -59,6 +61,8 @@ export function EquipmentList({ selectedId, onSelect, manage = false }: Props) {
     if (name === '') return;
     void run(async () => {
       const created = await addEquipment(userId, name);
+      // Added while picking for an exercise: that is what the machine is for.
+      if (exerciseId) await linkEquipment(userId, exerciseId, created.id).catch((cause: unknown) => console.warn(cause));
       setQuery('');
       onSelect?.({ id: created.id, name: created.name });
     }, 'Stroj se nepodařilo přidat. Potřebuje připojení k internetu.');
@@ -95,7 +99,9 @@ export function EquipmentList({ selectedId, onSelect, manage = false }: Props) {
   }
 
   const all = list.data.map((m) => ({ ...m, favorite: starred[m.id] ?? m.favorite }));
-  const shown = orderEquipment(all, query);
+  const forExercise = exerciseId ? orderForExercise(all, exerciseId, query) : null;
+  const shown = forExercise ? [...forExercise.linked, ...forExercise.other] : orderEquipment(all, query);
+  const linkedIds = new Set(forExercise?.linked.map((m) => m.id));
   const canAdd = query.trim() !== '' && !hasName(all, query);
 
   return (
@@ -186,7 +192,10 @@ export function EquipmentList({ selectedId, onSelect, manage = false }: Props) {
               >
                 <span className="min-w-0 flex-1">
                   <span className="block truncate">{machine.name}</span>
-                  {machine.manufacturer && <span className="block truncate text-xs text-zinc-400">{machine.manufacturer}</span>}
+                  {(machine.manufacturer || machine.note) && (
+                    <span className="block truncate text-xs text-zinc-400">{[machine.manufacturer, machine.note].filter(Boolean).join(' · ')}</span>
+                  )}
+                  {linkedIds.has(machine.id) && <span className="block truncate text-xs text-emerald-300">k tomuto cviku</span>}
                 </span>
                 {onSelect && machine.id === selectedId && <Check aria-hidden className="size-5 shrink-0 text-emerald-400" strokeWidth={3} />}
               </button>

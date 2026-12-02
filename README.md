@@ -41,6 +41,35 @@ npm run db:stop
 Výchozí plán se upravuje v `supabase/default-plan.json`, potom `npm run db:seed-sql`.
 ID cviků se nesmí měnit: visí na nich historie.
 
+### Stroje a jejich cviky z tabulky
+
+Seznam strojů jde nahrát hromadně z CSV (stačí export z Excelu nebo Google Sheets, oddělovač středník,
+čárka i tabulátor). Šablona je `docs/import/stroje-sablona.csv`, seznam cviků k odkazování
+`docs/import/cviky.csv`.
+
+| Sloupec | Povinný | Co v něm je |
+|---|---|---|
+| `stroj` | ano | název stroje, nejvýš 80 znaků, v tabulce jen jednou |
+| `vyrobce` | ne | výrobce |
+| `poznamka` | ne | cokoli k rozlišení, třeba „u okna" |
+| `cviky` | ne | cviky, na které stroj je, oddělené svislítkem `|`; každý názvem nebo `id` z `cviky.csv` |
+
+Příklad řádku: `Hack squat u zrcadla;Hammer Strength;;Hack Squat|leg_press`
+
+```bash
+npm run db:equipment-sql -- docs/import/stroje.csv               # jen vypíše SQL ke kontrole
+npm run db:equipment-sql -- docs/import/stroje.csv --migration   # zapíše migraci do supabase/migrations
+npx supabase migration up                                        # lokálně; na ostrou databázi `db push`
+```
+
+Skript tabulku nejdřív zkontroluje a chyby vypíše po řádcích. Vygenerované SQL jde pustit opakovaně:
+stroj se pozná podle názvu a doplní se mu jen prázdné údaje, existující vazby zůstanou. Když tabulka
+odkazuje na cvik, který v katalogu není, celá migrace selže a nic se nezapíše. Vlastní cvik proto
+nejdřív přidej v appce (Nastavení → Cviky), nebo ho do tabulky nedávej.
+
+Takto nahrané stroje a vazby nemají autora, takže je z appky nikdo nepřejmenuje ani nesmaže; opravují
+se úpravou tabulky a novou migrací.
+
 ## Nasazení
 
 Nic z toho neproběhne samo. Do produkce se nasazuje jen vědomě.

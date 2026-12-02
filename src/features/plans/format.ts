@@ -6,7 +6,9 @@ const muscles: Record<string, string> = {
   lats: 'latissimy',
   hamstrings: 'hamstringy',
   glutes: 'hýždě',
+  adductors: 'adduktory',
   upper_back: 'horní záda',
+  lower_back: 'spodní záda',
   front_delts: 'přední delty',
   lateral_delts: 'boční delty',
   rear_delts: 'zadní delty',
@@ -21,7 +23,15 @@ const conventions: Record<WeightConvention, string> = {
   total: 'váha celkem',
   machine: 'zátěž na stroji',
   added_load: 'přidaná zátěž',
+  assisted_load: 'dopomoc (kg)',
 };
+
+/** Every muscle an exercise can have as its main one, in the order offered when adding an exercise. */
+export const MUSCLES = [
+  'chest', 'upper_back', 'lower_back', 'lats', 'front_delts', 'lateral_delts', 'rear_delts', 'biceps', 'triceps', 'quadriceps', 'hamstrings', 'glutes', 'adductors', 'calves', 'abs',
+] as const;
+
+export const CONVENTIONS: readonly WeightConvention[] = ['machine', 'per_hand', 'total', 'added_load', 'assisted_load'];
 
 export const muscleLabel = (key: string) => muscles[key] ?? key;
 export const conventionLabel = (key: WeightConvention) => conventions[key];

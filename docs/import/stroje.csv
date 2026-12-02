@@ -1,0 +1,33 @@
+stroj;vyrobce;poznamka;cviky
+Adjustable Incline Bench;;Použití s jednoručkami;incline_db_press|db_bench_press|db_shoulder_press|lateral_raise|rear_fly|curl
+Dumbbell Rack;;;db_curl|hammer_curl|db_overhead_extension|db_lateral_raise|db_row|bulgarian_split_squat|lunge
+Incline Chest Fly;Hammer Strength;Model a výrobce ověřit na místě;incline_fly
+Chest Press;Hammer Strength;Model a výrobce ověřit na místě;machine_chest_press
+Pec Deck;Hammer Strength;Model a výrobce ověřit na místě;pec_deck
+Reverse Pec Deck;Hammer Strength;Model a výrobce ověřit na místě;reverse_pec_deck
+Dual Adjustable Pulley;Hammer Strength;Pro Straight-Arm Pulldown dlouhé segmentované lano;cable_fly|seated_cable_fly|cable_lateral_raise|face_pull|cable_curl|extension|cable_pushdown|crunch|straight_arm_pulldown
+Multi-Grip Pull-Up Bar;;Zahnutá hrazda;pull_up|chin_up|hanging_leg_raise
+Assisted Chin/Dip;Hammer Strength;Model a výrobce ověřit na místě;assisted_pull_up|assisted_chin_up|assisted_dip
+Lat Pulldown;Hammer Strength;Model a výrobce ověřit na místě;lat_pulldown
+Seated Cable Row;Hammer Strength;Model a výrobce ověřit na místě;row
+Prone Row Machine;Hammer Strength;"Vodorovná lavice, osa pod lavicí; model neověřen";prone_row
+Iso-Lateral Row;Hammer Strength;Model a výrobce ověřit na místě;machine_row
+45° Back Extension Bench;;45° lavice;back_extension|back_extension_hold
+Hack Squat;Hammer Strength;Model a výrobce ověřit na místě;hack_squat
+Linear Leg Press;Hammer Strength;Model a výrobce ověřit na místě;leg_press
+Belt Squat;Hammer Strength;Model a výrobce ověřit na místě;belt_squat
+Leg Extension;Hammer Strength;Model a výrobce ověřit na místě;leg_extension
+Seated Leg Curl;Hammer Strength;Model a výrobce ověřit na místě;leg_curl
+Lying Leg Curl;Hammer Strength;Model a výrobce ověřit na místě;lying_leg_curl
+Hip Abductor;Hammer Strength;Model a výrobce ověřit na místě;hip_abduction
+Hip Adductor;Hammer Strength;Model a výrobce ověřit na místě;hip_adduction
+Standing Calf Raise;Hammer Strength;Model a výrobce ověřit na místě;calf
+Seated Calf Raise;Hammer Strength;Model a výrobce ověřit na místě;seated_calf
+Olympic Barbell;;Volná osa;rdl|deadlift|hip_thrust|barbell_row|barbell_curl|overhead_press|back_squat
+Shoulder Press;Hammer Strength;Model a výrobce ověřit na místě;machine_shoulder_press
+Preacher Curl;Hammer Strength;Model a výrobce ověřit na místě;preacher_curl
+Abdominal Crunch;Hammer Strength;Model a výrobce ověřit na místě;machine_crunch
+Flat Bench Press Station;;;bench_press
+Incline Bench Press Station;;;incline_bench_press
+Dip Bars;;;dip
+T-Bar Row Station;;"Volná osa / landmine; ověřit dostupnost";tbar_row

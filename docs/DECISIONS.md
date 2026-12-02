@@ -183,7 +183,7 @@ Beze změny dat a pravidel, jen jak se to ovládá.
 - **Záměrně malé.** Tabulka má navíc jen nepovinné `manufacturer` a `note`. Výrobci, modely, posilovny,
   počáteční odpor, svalová taxonomie nebo import se dají přidat později jako sloupce a tabulky
   navázané na `equipment.id`, bez zásahu do zapsaných sérií.
-- Stroj se k cviku neváže: u každého cviku se nabízí celý seznam.
+- U každého cviku se nabízí celý seznam strojů; stroje navázané na cvik jsou první (viz níže).
 - Přehled se po odeslání tréninku z fronty sám načte znovu (dřív mohl zůstat bez čerstvých hodnot).
 
 ## Skládání vlastního plánu (2026-12-02)
@@ -192,8 +192,8 @@ Beze změny dat a pravidel, jen jak se to ovládá.
   cviky ve dni (přidat z katalogu, odebrat, pořadí), předpis (série, opakování, RIR, pauza), superset.
 - **Ukládá se celý naráz** přes `save_plan`: buď se uloží všechno, nebo nic. Funkce běží s právy
   volajícího, takže na cizí plán nedosáhne; čísla hlídají omezení tabulek.
-- **Jeden plán na člena, cviky jen z katalogu.** Vlastní cviky, víc plánů a jednorázový trénink mimo
-  plán nejsou; David o nich zatím nerozhodl.
+- **Jeden plán na člena.** Víc plánů a jednorázový trénink mimo plán nejsou; David o nich zatím
+  nerozhodl. Vlastní cviky přibyly, viz níže.
 - **Dny se střídají podle pořadí a rozlišují názvem**, proto musí být názvy v plánu jedinečné
   (index `workout_plan_days_label_key`). Nejvýš 14 dnů a 30 cviků na den.
 - **Superset** je vazba cviku na ten pod ním. První z dvojice nemá vlastní pauzu.
@@ -201,6 +201,64 @@ Beze změny dat a pravidel, jen jak se to ovládá.
 - **Úprava potřebuje připojení.** `reset_plan` vrátí výchozí plán A/B/C.
 - **Katalog rozšířen o 37 běžných cviků** (celkem 54) a o partie přední delty a hýždě.
 - Přepínač dnů na Přehledu se přizpůsobí počtu dnů.
+
+## Vlastní cviky a vazba cvik–stroj (2026-12-02)
+
+- **Katalog cviků je společný a dá se rozšiřovat.** Vlastní cvik přidá kdokoli (název, hlavní partie,
+  způsob počítání váhy) a uvidí ho všichni. Přejmenovat, změnit partii a smazat ho může jen autor.
+  Vestavěné cviky z appky měnit nejde.
+- **Způsob počítání váhy se po přidání nemění**, zapsané váhy by přestaly být srovnatelné.
+- **Smazat jde jen cvik, na který nic neodkazuje.** Jakmile je v něčím plánu nebo v zapsaném tréninku,
+  databáze smazání odmítne; přejmenovat ho jde dál. Historie si název drží sama.
+- **Vlastní cviky mají id `custom_<uuid>`**, vestavěná id zůstávají a nikdy se nesrazí.
+- **Vazba cvik–stroj** (`exercise_equipment`) říká, na kterých strojích se cvik dělá. Je sdílená,
+  přidat ji může kdokoli, odebrat jen ten, kdo ji přidal. Výběr stroje při tréninku nabízí navázané
+  stroje první (před oblíbenými). Stroj přidaný přímo ve výběru u cviku se na ten cvik naváže sám.
+- **Vazby jsou zatím jen příprava:** tabulka, práva a obrazovka existují, data dodá David jako CSV.
+  `scripts/import-equipment.mjs` z něj udělá migraci (stroje + vazby), kterou jde pustit opakovaně a
+  která selže celá, když odkazuje na neznámý cvik. Formát je v README. Nahrané stroje a vazby nemají
+  autora, z appky je tedy nikdo nezmění.
+- **Správa** je v Nastavení → Cviky (katalog podle partií, hledání, nový cvik, stroje k cviku) a
+  Nastavení → Stroje. Nový cvik jde založit i přímo při přidávání cviku do plánu.
+- Partie cviku je omezená na 13 známých hodnot (kontrola v databázi), další přidá migrace.
+
+## Katalog a stroje z Davidovy tabulky (2026-12-02)
+
+- **Katalog má 63 vestavěných cviků.** Migrace `20261202000600_catalog_update.sql` přidala devět
+  (back extension a její výdrž, prone row, asistované shyby / chin-upy / dipy, hip abduction,
+  hip adduction, belt squat) a partie spodní záda a adduktory. Stávající cviky, id ani výchozí plán
+  se nezměnily; `prone_row` je jiný cvik než `tbar_row`.
+- **Nový způsob počítání váhy `assisted_load`**: zapsaná váha je dopomoc v kg, nikdy záporná, a méně
+  znamená těžší. Návrh progrese radí dopomoc ubrat (při nule už nic), odhad 1RM se nepočítá,
+  v Progresu je nejlepší série ta s nejmenší dopomocí. `added_load` se nemění, včetně záporných
+  hodnot dopomoci zapsaných postaru; nic se zpětně nepřepočítává. Asistovaný cvik má vlastní
+  historii a progresi, nezávislou na neasistovaném.
+- **Stroje jsou z `docs/import/stroje.csv`** (32 strojů, 62 vazeb na cviky), migrace
+  `20261202150817_equipment_data.sql` vygenerovaná skriptem. Výrobce a modely jsou předběžné,
+  poznámka u stroje říká „ověřit na místě"; prázdný výrobce u obecného vybavení je záměr.
+- Poznámka stroje se ukazuje ve výběru pod názvem.
+
+## Cviky měřené časem (2026-12-02)
+
+- **Cvik říká, čím se měří** (`exercises.tracking_type`: `reps` nebo `duration`). Všechno dosavadní
+  je `reps`; na čas je zatím jen `back_extension_hold`. U vlastního cviku se to volí při přidání
+  a potom už nejde změnit, stejně jako způsob počítání váhy.
+- **Časová série ukládá sekundy** (`workout_sets.duration_seconds`) a nemá opakování ani RIR. Váha je
+  nepovinná u každého typu zátěže. Série si nese vlastní kopii typu měření, takže historie nezávisí
+  na pozdějších změnách katalogu. Databáze nedovolí sekundy u série na opakování ani naopak.
+- **Cílový rozsah v plánu (`reps_min`, `reps_max`) je v jednotce cviku:** opakování, nebo sekundy.
+  Samostatné sloupce pro čas nejsou, stávající plány se neměnily. V editoru plánu má cvik na čas
+  krokovače „Čas od / do" po 5 s a RIR se u něj nenastavuje.
+- **Při tréninku** je místo opakování pole a krokovač sekund (po 5 s, z prázdného pole od cíle nebo od
+  minula). **Stopky v appce nejsou:** čas se měří vedle (hodinky) a zapíše se. Byly postavené a na
+  Davidovo přání 2026-12-02 zase odebrané.
+- **Srovnání:** při stejné váze vyhrává delší výdrž, jinak těžší série. Žádné skóre z váhy a času
+  dohromady a žádný odhad 1RM. Graf v Progresu ukazuje sekundy, dokud je váha stejná, jinak váhu.
+- **Návrh progrese** u cviku na čas: když všechny předepsané výdrže dosáhnou horního cíle v sekundách,
+  navrhne přidat váhu. RIR se nevyžaduje.
+- **Týdenní objem** počítá časovou sérii jako jednu sérii, stejně jako sérii na opakování.
+- **Náhrada cviku jiným typem měření** nepřevádí rozsah: dostane výchozí (30–60 s, nebo 8–12 opakování).
+- Tréninky ostatních ve Skupině u časových sérií zatím ukazují jen váhu, bez sekund.
 
 ## Otevřené
 

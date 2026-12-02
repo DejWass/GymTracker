@@ -1,4 +1,12 @@
-export type WeightConvention = 'per_hand' | 'total' | 'machine' | 'added_load';
+/**
+ * How the logged weight is to be read. `added_load` is extra load on top of bodyweight (negative
+ * for assistance logged the old way); `assisted_load` is assistance in kg, never negative, where
+ * less means harder.
+ */
+export type WeightConvention = 'per_hand' | 'total' | 'machine' | 'added_load' | 'assisted_load';
+
+/** What a set of the exercise is measured by: repetitions, or seconds held. */
+export type TrackingType = 'reps' | 'duration';
 
 export interface PlanExercise {
   id: string;
@@ -6,6 +14,8 @@ export interface PlanExercise {
   name: string;
   primaryMuscle: string;
   weightConvention: WeightConvention;
+  /** Missing means repetitions. For a timed exercise `repsMin`/`repsMax` are the target in seconds. */
+  trackingType?: TrackingType;
   position: number;
   sets: number;
   repsMin: number;

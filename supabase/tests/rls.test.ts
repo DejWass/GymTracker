@@ -48,7 +48,7 @@ describe('new user', () => {
 describe('anonymous access', () => {
   it('cannot read tables or call RPCs', async () => {
     const anon = anonClient();
-    for (const table of ['profiles', 'exercises', 'workout_sessions', 'groups', 'group_invites', 'equipment', 'equipment_favorites']) {
+    for (const table of ['profiles', 'exercises', 'workout_sessions', 'groups', 'group_invites', 'equipment', 'equipment_favorites', 'exercise_equipment']) {
       const { data } = await anon.from(table).select('*').limit(1);
       expect(Array.isArray(data) && data.length > 0, table).toBe(false);
     }
@@ -79,11 +79,128 @@ describe('plans', () => {
   });
 
   it('exercise catalog is read-only', async () => {
-    const { data } = await alice.client.from('exercises').select('id');
-    expect(data!.length).toBe(54);
+    // Built-in ids only: a member's own exercise outlives their account with no author left.
+    const { data } = await alice.client.from('exercises').select('id').not('id', 'like', 'custom\\_%');
+    expect(data!.length).toBe(63);
     expect((await alice.client.from('exercises').insert({ id: 'x', name: 'x', primary_muscle: 'x', weight_convention: 'machine' })).error).not.toBeNull();
     const upd = await alice.client.from('exercises').update({ name: 'x' }).eq('id', 'rdl').select();
     expect(upd.data ?? []).toEqual([]);
+  });
+});
+
+describe('own exercises and their machines', () => {
+  const unique = (name: string) => `${name} ${randomUUID().slice(0, 8)}`;
+  const custom = (owner: TestUser, over: Record<string, unknown> = {}) => ({
+    id: `custom_${randomUUID()}`, name: unique('Landmine Press'), primary_muscle: 'chest', weight_convention: 'total', created_by: owner.id, ...over,
+  });
+
+  it('a member adds an exercise for everybody; only they can rename or delete it, built-ins stay fixed', async () => {
+    const mine = custom(alice);
+    expect((await alice.client.from('exercises').insert(mine)).error).toBeNull();
+    expect((await carol.client.from('exercises').select('name, created_by').eq('id', mine.id)).data).toEqual([{ name: mine.name, created_by: alice.id }]);
+
+    // Not in someone else's name, not into the built-in id space, not under a taken name, not with nonsense.
+    expect((await bob.client.from('exercises').insert(custom(alice))).error).not.toBeNull();
+    expect((await bob.client.from('exercises').insert(custom(bob, { id: 'my_squat' }))).error).not.toBeNull();
+    expect((await bob.client.from('exercises').insert(custom(bob, { name: mine.name.toUpperCase() }))).error?.code).toBe('23505');
+    expect((await bob.client.from('exercises').insert(custom(bob, { primary_muscle: 'ears' }))).error).not.toBeNull();
+    expect((await bob.client.from('exercises').insert(custom(bob, { weight_convention: 'guess' }))).error).not.toBeNull();
+
+    // Others cannot touch it; the author can fix the name and the muscle but not how the weight counts.
+    expect((await bob.client.from('exercises').update({ name: unique('Stolen') }).eq('id', mine.id).select()).data ?? []).toEqual([]);
+    expect((await bob.client.from('exercises').delete().eq('id', mine.id).select()).data ?? []).toEqual([]);
+    expect((await alice.client.from('exercises').update({ weight_convention: 'machine' }).eq('id', mine.id)).error).not.toBeNull();
+    expect((await alice.client.from('exercises').update({ created_by: bob.id }).eq('id', mine.id)).error).not.toBeNull();
+    const renamed = unique('Landmine Press Kneeling');
+    expect((await alice.client.from('exercises').update({ name: renamed, primary_muscle: 'front_delts' }).eq('id', mine.id).select()).data).toHaveLength(1);
+    expect((await alice.client.from('exercises').delete().eq('id', 'rdl').select()).data ?? []).toEqual([]);
+  });
+
+  it('an exercise in use cannot be deleted; an unused one can', async () => {
+    const hana = await createUser('Hana');
+    const used = custom(hana);
+    const unused = custom(hana);
+    expect((await hana.client.from('exercises').insert([used, unused])).error).toBeNull();
+    const plan = [{ label: 'A', exercises: [{ exercise_id: used.id, sets: 3, reps_min: 8, reps_max: 12, rir_min: 1, rir_max: 2, rest_seconds: 120, superset_key: null }] }];
+    expect((await hana.client.rpc('save_plan', { p_days: plan })).error).toBeNull();
+
+    expect((await hana.client.from('exercises').delete().eq('id', used.id)).error?.code).toBe('23503');
+    expect((await hana.client.from('exercises').delete().eq('id', unused.id).select()).data).toHaveLength(1);
+    // The account can go while the exercise stays for whoever else uses it.
+    expect((await hana.client.rpc('delete_my_account')).error).toBeNull();
+    expect((await alice.client.from('exercises').select('created_by').eq('id', used.id)).data).toEqual([{ created_by: null }]);
+  });
+
+  it('links between exercises and machines are shared; a member removes only their own', async () => {
+    const machine = await alice.client.from('equipment').insert({ name: unique('Leg Press 45'), created_by: alice.id }).select().single();
+    const id = machine.data!.id as string;
+    const link = { exercise_id: 'leg_press', equipment_id: id };
+    expect((await bob.client.from('exercise_equipment').insert({ ...link, created_by: alice.id })).error).not.toBeNull();
+    expect((await bob.client.from('exercise_equipment').insert({ ...link, created_by: bob.id })).error).toBeNull();
+    expect((await carol.client.from('exercise_equipment').select('exercise_id').eq('equipment_id', id)).data).toEqual([{ exercise_id: 'leg_press' }]);
+    expect((await alice.client.from('exercise_equipment').delete().match(link).select()).data ?? []).toEqual([]);
+    expect((await bob.client.from('exercise_equipment').update({ exercise_id: 'rdl' }).match(link)).error).not.toBeNull();
+
+    // Deleting the machine takes its links along.
+    expect((await alice.client.from('equipment').delete().eq('id', id).select()).data).toHaveLength(1);
+    expect((await bob.client.from('exercise_equipment').select('exercise_id').eq('equipment_id', id)).data).toEqual([]);
+  });
+});
+
+describe('assisted exercises', () => {
+  it('store assistance as a non-negative weight; the old way of logging it keeps working', async () => {
+    const ivo = await createUser('Ivo');
+    const withWeight = (exercise: string, convention: string, weight: number) => {
+      const payload = sessionPayload({ completed_at: new Date().toISOString() });
+      payload.sets.forEach((s) => Object.assign(s, { exercise_id: exercise, exercise_name: exercise, weight_convention: convention, weight_kg: weight }));
+      return payload;
+    };
+    expect((await ivo.client.rpc('save_session', { p_session: withWeight('assisted_pull_up', 'assisted_load', 30), p_expected_revision: 0 })).error).toBeNull();
+    expect((await ivo.client.rpc('save_session', { p_session: withWeight('assisted_pull_up', 'assisted_load', 0), p_expected_revision: 0 })).error).toBeNull();
+    expect((await ivo.client.rpc('save_session', { p_session: withWeight('assisted_pull_up', 'assisted_load', -5), p_expected_revision: 0 })).error).not.toBeNull();
+    // Pull-ups logged with negative added load are untouched by the new convention.
+    expect((await ivo.client.rpc('save_session', { p_session: withWeight('pull_up', 'added_load', -20), p_expected_revision: 0 })).error).toBeNull();
+    expect((await ivo.client.rpc('save_session', { p_session: withWeight('pull_up', 'nonsense', 10), p_expected_revision: 0 })).error).not.toBeNull();
+  });
+});
+
+describe('timed sets', () => {
+  it('store seconds instead of repetitions and come back as last time\'s values', async () => {
+    const jana = await createUser('Jana');
+    const hold = (over: Record<string, unknown>) => {
+      const payload = sessionPayload({ completed_at: new Date().toISOString() });
+      payload.sets.forEach((s) =>
+        Object.assign(s, { exercise_id: 'back_extension_hold', exercise_name: 'Isometric Back Extension Hold', weight_convention: 'added_load', weight_kg: 0, reps: null, rir: null, tracking_type: 'duration', duration_seconds: 45, ...over }),
+      );
+      return payload;
+    };
+    const good = hold({});
+    expect((await jana.client.rpc('save_session', { p_session: good, p_expected_revision: 0 })).error).toBeNull();
+    const stored = await jana.client.from('workout_sets').select('tracking_type, duration_seconds, reps').eq('session_id', good.id).limit(1);
+    expect(stored.data).toEqual([{ tracking_type: 'duration', duration_seconds: 45, reps: null }]);
+    const previous = await jana.client.rpc('previous_sets', { p_exercise_ids: ['back_extension_hold'] });
+    expect(previous.data![0]).toMatchObject({ duration_seconds: 45, reps: null });
+
+    // Seconds and repetitions never mix, and nonsense is refused.
+    expect((await jana.client.rpc('save_session', { p_session: hold({ reps: 10 }), p_expected_revision: 0 })).error).not.toBeNull();
+    expect((await jana.client.rpc('save_session', { p_session: hold({ duration_seconds: 0 }), p_expected_revision: 0 })).error).not.toBeNull();
+    expect((await jana.client.rpc('save_session', { p_session: hold({ tracking_type: 'laps' }), p_expected_revision: 0 })).error).not.toBeNull();
+    const repsWithSeconds = sessionPayload();
+    Object.assign(repsWithSeconds.sets[0]!, { duration_seconds: 30 });
+    expect((await jana.client.rpc('save_session', { p_session: repsWithSeconds, p_expected_revision: 0 })).error).not.toBeNull();
+    // A payload from before timed sets existed is a normal workout.
+    const old = sessionPayload();
+    expect((await jana.client.rpc('save_session', { p_session: old, p_expected_revision: 0 })).error).toBeNull();
+    expect((await jana.client.from('workout_sets').select('tracking_type').eq('session_id', old.id).limit(1)).data).toEqual([{ tracking_type: 'reps' }]);
+  });
+
+  it('how an exercise is tracked is set when it is added and cannot be changed', async () => {
+    const { data } = await alice.client.from('exercises').select('id, tracking_type').in('id', ['back_extension', 'back_extension_hold']).order('id');
+    expect(data).toEqual([{ id: 'back_extension', tracking_type: 'reps' }, { id: 'back_extension_hold', tracking_type: 'duration' }]);
+    const plank = { id: `custom_${randomUUID()}`, name: `Plank ${randomUUID().slice(0, 8)}`, primary_muscle: 'abs', weight_convention: 'added_load', tracking_type: 'duration', created_by: alice.id };
+    expect((await alice.client.from('exercises').insert(plank)).error).toBeNull();
+    expect((await alice.client.from('exercises').update({ tracking_type: 'reps' }).eq('id', plank.id)).error).not.toBeNull();
+    expect((await alice.client.from('exercises').insert({ ...plank, id: `custom_${randomUUID()}`, name: `${plank.name} 2`, tracking_type: 'forever' })).error).not.toBeNull();
   });
 });
 

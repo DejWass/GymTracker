@@ -7,7 +7,7 @@ import { epley, exerciseStats, lastOnEquipment, lastSetsByExercise, movedLoad, s
 let counter = 0;
 const set = (over: Partial<HistorySet> = {}): HistorySet => ({
   id: `set-${++counter}`, exerciseId: 'hack_squat', exerciseName: 'Hack Squat', weightConvention: 'machine',
-  primaryMuscle: 'quadriceps', exercisePosition: 1, setNumber: 1, weightKg: 100, reps: 10, rir: 2, rirUnknown: false, equipment: null, equipmentId: null, dropSet: false, completed: true, warmup: false,
+  primaryMuscle: 'quadriceps', exercisePosition: 1, setNumber: 1, weightKg: 100, reps: 10, rir: 2, rirUnknown: false, equipment: null, equipmentId: null, trackingType: 'reps', durationSeconds: null, dropSet: false, completed: true, warmup: false,
   target: { sets: 3, reps_min: 8, reps_max: 12, rir_min: 2, rir_max: 3, rest_seconds: 180, skipped: false }, ...over,
 });
 const session = (completedAt: string, sets: HistorySet[], over: Partial<HistorySession> = {}): HistorySession => ({
@@ -174,8 +174,8 @@ describe('lastSetsByExercise', () => {
       session('2026-11-17T10:00:00Z', [set({ weightKg: 90, reps: 12 }), set({ exerciseId: 'rdl', weightConvention: 'total', weightKg: 70, reps: 8 })]),
       session('2026-11-24T10:00:00Z', [set({ setNumber: 2, weightKg: 100, reps: 9 }), set({ setNumber: 1, weightKg: 100, reps: 10 }), set({ warmup: true, weightKg: 50 }), set({ completed: false })]),
     ]);
-    expect(last.get('hack_squat|machine')).toEqual([{ weightKg: 100, reps: 10, rir: 2 }, { weightKg: 100, reps: 9, rir: 2 }]);
-    expect(last.get('rdl|total')).toEqual([{ weightKg: 70, reps: 8, rir: 2 }]);
+    expect(last.get('hack_squat|machine')).toEqual([{ weightKg: 100, reps: 10, durationSeconds: null, rir: 2 }, { weightKg: 100, reps: 9, durationSeconds: null, rir: 2 }]);
+    expect(last.get('rdl|total')).toEqual([{ weightKg: 70, reps: 8, durationSeconds: null, rir: 2 }]);
     expect(last.has('hack_squat|per_hand')).toBe(false);
   });
 });
@@ -218,5 +218,75 @@ describe('per machine', () => {
       ['Hack Squat', 'Smith', 80],
     ]);
     expect(new Set(stats.map((s) => s.key)).size).toBe(3);
+  });
+});
+
+describe('assisted exercises', () => {
+  const assisted = (over: Partial<HistorySet>) =>
+    set({ exerciseId: 'assisted_pull_up', exerciseName: 'Assisted Pull-Ups', weightConvention: 'assisted_load', primaryMuscle: 'lats', target: { sets: 3, reps_min: 5, reps_max: 8, rir_min: 1, rir_max: 2 }, ...over });
+  const top = (weightKg: number) => [1, 2, 3].map((n) => assisted({ setNumber: n, weightKg, reps: 8, rir: 1 }));
+
+  it('have no strength estimate, with or without bodyweight', () => {
+    expect(movedLoad('assisted_load', 30, 80)).toBeNull();
+    expect(movedLoad('assisted_load', 0, null)).toBeNull();
+  });
+
+  it('less assistance is the better set and the trend follows the assistance', () => {
+    const stats = exerciseStats([
+      session('2026-11-20T10:00:00.000Z', [assisted({ weightKg: 40, reps: 8 }), assisted({ setNumber: 2, weightKg: 30, reps: 6 })]),
+      session('2026-11-24T10:00:00.000Z', [assisted({ weightKg: 25, reps: 6 }), assisted({ setNumber: 2, weightKg: 25, reps: 8 })]),
+      session('2026-11-27T10:00:00.000Z', [assisted({ weightKg: 35, reps: 10 })]),
+    ]);
+    expect(stats).toHaveLength(1);
+    expect(stats[0]!.trend.map((p) => [p.weightKg, p.reps, p.e1rm])).toEqual([[30, 6, null], [25, 8, null], [35, 10, null]]);
+    expect(stats[0]!.best).toMatchObject({ weightKg: 25, reps: 8 });
+  });
+
+  it('suggest taking assistance off, until there is none left', () => {
+    expect(suggestProgression(top(30))).toEqual({ kind: 'reduceAssistance', byKg: 2.5 });
+    expect(suggestProgression(top(0))).toBeNull();
+    expect(suggestProgression(top(30).map((s, i) => (i === 2 ? { ...s, reps: 6 } : s)))).toBeNull();
+  });
+});
+
+describe('timed sets', () => {
+  const hold = (over: Partial<HistorySet>) =>
+    set({
+      exerciseId: 'back_extension_hold', exerciseName: 'Isometric Back Extension Hold', weightConvention: 'added_load', primaryMuscle: 'lower_back',
+      trackingType: 'duration', reps: null, rir: null, weightKg: 0, durationSeconds: 45,
+      target: { sets: 3, reps_min: 30, reps_max: 60, rir_min: 1, rir_max: 2, tracking_type: 'duration' }, ...over,
+    });
+  const sessions = [
+    session('2026-11-20T10:00:00.000Z', [hold({ durationSeconds: 40 }), hold({ setNumber: 2, durationSeconds: 50 })], { bodyweightKg: 80 }),
+    session('2026-11-24T10:00:00.000Z', [hold({ durationSeconds: 60 }), hold({ setNumber: 2, weightKg: 10, durationSeconds: 30 })], { bodyweightKg: 80 }),
+  ];
+
+  it('count as sets, never get a strength estimate, and the same load is compared by time', () => {
+    const [stats] = exerciseStats(sessions);
+    expect(stats).toMatchObject({ timed: true });
+    // Same load: the longer hold. A heavier hold beats a longer lighter one.
+    expect(stats!.trend.map((p) => [p.weightKg, p.durationSeconds, p.reps, p.e1rm])).toEqual([[0, 50, null, null], [10, 30, null, null]]);
+    expect(stats!.best).toMatchObject({ weightKg: 10, durationSeconds: 30 });
+    expect(weeklySetsByMuscle(sessions, new Date('2026-11-25T12:00:00')).rows).toEqual([{ muscle: 'lower_back', sets: [0, 0, 2, 2] }]);
+  });
+
+  it('carry their seconds into last time\'s values', () => {
+    expect(lastSetsByExercise(sessions).get('back_extension_hold|added_load')).toEqual([
+      { weightKg: 0, reps: null, durationSeconds: 60, rir: null },
+      { weightKg: 10, reps: null, durationSeconds: 30, rir: null },
+    ]);
+    expect(lastOnEquipment(sessions, { exerciseId: 'back_extension_hold', weightConvention: 'added_load' }, null).previous.map((s) => s.durationSeconds)).toEqual([60, 30]);
+  });
+
+  it('suggest more load once every hold reaches the upper target, without asking for RIR', () => {
+    const top = [1, 2, 3].map((n) => hold({ setNumber: n, durationSeconds: 60 }));
+    expect(suggestProgression(top)).toEqual({ kind: 'increase', byKg: 2.5 });
+    expect(suggestProgression(top.map((s, i) => (i === 0 ? { ...s, durationSeconds: 55 } : s)))).toBeNull();
+  });
+
+  it('round-trip through the payload with seconds and no repetitions', () => {
+    const payload = sessionToPayload(sessions[0]!, 'm');
+    expect(payload.sets[0]).toMatchObject({ tracking_type: 'duration', duration_seconds: 40, reps: null });
+    expect(sessionFromPayload(payload, 1, false)!.sets[0]).toMatchObject({ trackingType: 'duration', durationSeconds: 40, reps: null });
   });
 });

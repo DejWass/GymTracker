@@ -97,6 +97,21 @@ describe('plan editing', () => {
     expect(patched({ rirMax: 0 })).toMatchObject({ rirMin: 0, rirMax: 0 });
     expect(patched({ rirMax: 99 }).rirMax).toBe(10);
     expect(patched({ restSeconds: 5000 }).restSeconds).toBe(900);
+    expect(patched({ repsMax: 500 }).repsMax).toBe(100);
+  });
+
+  it('a timed exercise gets a target in seconds', () => {
+    let days = addExercise(edit(), edit()[0]!.key, { id: 'x', name: 'x', primaryMuscle: 'abs' }, 'never');
+    days = edit();
+    const day = days[0]!;
+    days = addExercise(days, day.key, { id: 'back_extension_hold', name: 'Hold', primaryMuscle: 'lower_back', trackingType: 'duration' }, 'hold');
+    const hold = () => days[0]!.exercises.at(-1)!;
+    expect(hold()).toMatchObject({ trackingType: 'duration', repsMin: 30, repsMax: 60 });
+    days = patchExercise(days, day.key, 'hold', { repsMax: 120 });
+    expect(hold().repsMax).toBe(120);
+    days = patchExercise(days, day.key, 'hold', { repsMin: 0 });
+    expect(hold().repsMin).toBe(5);
+    expect(toPayload(days)[0]!.exercises.at(-1)).toMatchObject({ exercise_id: 'back_extension_hold', reps_min: 5, reps_max: 120 });
   });
 
   it('says why a plan cannot be saved', () => {

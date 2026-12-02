@@ -4,6 +4,7 @@ import { SignInPage } from './features/auth/SignInPage';
 import { SignUpPage } from './features/auth/SignUpPage';
 import { DashboardPage } from './features/dashboard/DashboardPage';
 import { EquipmentPage } from './features/equipment/EquipmentPage';
+import { ExercisesPage } from './features/exercises/ExercisesPage';
 import { GroupsPage } from './features/groups/GroupsPage';
 import { HistoryPage } from './features/history/HistoryPage';
 import { SessionPage } from './features/history/SessionPage';
@@ -59,6 +60,7 @@ function SignedIn({ userId }: { userId: string }) {
       <Route path="/nastaveni" element={<SettingsPage />} />
       <Route path="/stroje" element={<EquipmentPage />} />
       <Route path="/plan" element={<PlanEditorPage />} />
+      <Route path="/cviky" element={<ExercisesPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
     </>

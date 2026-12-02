@@ -8,6 +8,7 @@ import { Screen } from '../../ui/Screen';
 import { Stepper } from '../../ui/Stepper';
 import { useUserId } from '../auth/auth-context';
 import { searchKey } from '../equipment/order';
+import { NewExerciseForm } from '../exercises/NewExerciseForm';
 import { sessionRepository } from '../workout/session-repository';
 import type { CatalogExercise } from '../workout/types';
 import { muscleLabel, restLabel } from './format';
@@ -55,8 +56,11 @@ export function PlanEditorPage() {
 
 type Asking = 'none' | 'leave' | 'reset' | 'deleteDay';
 
-function Editor({ initial, catalog }: { initial: EditDay[]; catalog: CatalogExercise[] }) {
+function Editor({ initial, catalog: loadedCatalog }: { initial: EditDay[]; catalog: CatalogExercise[] }) {
   const navigate = useNavigate();
+  // Exercises created from here are usable at once, without loading the catalog again.
+  const [created, setCreated] = useState<CatalogExercise[]>([]);
+  const catalog = [...loadedCatalog, ...created];
   const [days, setDays] = useState(initial);
   const [dayKey, setDayKey] = useState(initial[0]?.key ?? null);
   const [openKey, setOpenKey] = useState<string | null>(null);
@@ -218,6 +222,7 @@ function Editor({ initial, catalog }: { initial: EditDay[]; catalog: CatalogExer
           </div>
           <CatalogPicker
             catalog={catalog}
+            onCreated={(exercise) => setCreated((list) => [...list, exercise])}
             onPick={(exercise) => {
               const key = newKey();
               setDays((current) => addExercise(current, day.key, exercise, key));
@@ -303,7 +308,10 @@ interface RowProps {
 
 function ExerciseRow({ exercise, open, first, last, linkedToPrevious, onToggle, onPatch, onMove, onLink, onRemove }: RowProps) {
   const linked = exercise.linkNext && !last;
-  const summary = `${exercise.sets} × ${exercise.repsMin}–${exercise.repsMax} · RIR ${exercise.rirMin}–${exercise.rirMax}`;
+  const timed = exercise.trackingType === 'duration';
+  const summary = timed
+    ? `${exercise.sets} × ${exercise.repsMin}–${exercise.repsMax} s`
+    : `${exercise.sets} × ${exercise.repsMin}–${exercise.repsMax} · RIR ${exercise.rirMin}–${exercise.rirMax}`;
   const restIndex = REST_CHOICES.findIndex((seconds) => seconds >= exercise.restSeconds);
   const stepRest = (direction: -1 | 1) => {
     const at = restIndex === -1 ? REST_CHOICES.length - 1 : restIndex;
@@ -327,7 +335,10 @@ function ExerciseRow({ exercise, open, first, last, linkedToPrevious, onToggle, 
 
       {open && (
         <div className="space-y-3 px-3 pb-3">
-          <p className="text-xs text-zinc-400">{muscleLabel(exercise.primaryMuscle)}</p>
+          <p className="text-xs text-zinc-400">
+            {muscleLabel(exercise.primaryMuscle)}
+            {timed && ' · cvik na čas'}
+          </p>
           <div className="grid grid-cols-2 gap-x-3 gap-y-3">
             <Stepper label="Série" value={exercise.sets} onChange={(sets) => onPatch({ sets })} />
             {linked ? (
@@ -343,10 +354,19 @@ function ExerciseRow({ exercise, open, first, last, linkedToPrevious, onToggle, 
                 onChange={(next) => stepRest(next > exercise.restSeconds ? 1 : -1)}
               />
             )}
-            <Stepper label="Opakování od" value={exercise.repsMin} onChange={(repsMin) => onPatch({ repsMin })} />
-            <Stepper label="Opakování do" value={exercise.repsMax} onChange={(repsMax) => onPatch({ repsMax })} />
-            <Stepper label="RIR od" value={exercise.rirMin} onChange={(rirMin) => onPatch({ rirMin })} />
-            <Stepper label="RIR do" value={exercise.rirMax} onChange={(rirMax) => onPatch({ rirMax })} />
+            {timed ? (
+              <>
+                <Stepper label="Čas od" step={5} value={exercise.repsMin} display={`${exercise.repsMin} s`} onChange={(repsMin) => onPatch({ repsMin })} />
+                <Stepper label="Čas do" step={5} value={exercise.repsMax} display={`${exercise.repsMax} s`} onChange={(repsMax) => onPatch({ repsMax })} />
+              </>
+            ) : (
+              <>
+                <Stepper label="Opakování od" value={exercise.repsMin} onChange={(repsMin) => onPatch({ repsMin })} />
+                <Stepper label="Opakování do" value={exercise.repsMax} onChange={(repsMax) => onPatch({ repsMax })} />
+                <Stepper label="RIR od" value={exercise.rirMin} onChange={(rirMin) => onPatch({ rirMin })} />
+                <Stepper label="RIR do" value={exercise.rirMax} onChange={(rirMax) => onPatch({ rirMax })} />
+              </>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-1">
             <button type="button" className={iconButton} disabled={first} aria-label={`Posunout ${exercise.name} nahoru`} onClick={() => onMove(-1)}>
@@ -375,11 +395,30 @@ function ExerciseRow({ exercise, open, first, last, linkedToPrevious, onToggle, 
   );
 }
 
-function CatalogPicker({ catalog, onPick }: { catalog: CatalogExercise[]; onPick: (exercise: CatalogExercise) => void }) {
+interface PickerProps {
+  catalog: CatalogExercise[];
+  onPick: (exercise: CatalogExercise) => void;
+  onCreated: (exercise: CatalogExercise) => void;
+}
+
+function CatalogPicker({ catalog, onPick, onCreated }: PickerProps) {
   const [query, setQuery] = useState('');
+  const [creating, setCreating] = useState(false);
   const wanted = searchKey(query);
   const shown = catalog.filter((c) => wanted === '' || searchKey(`${c.name} ${muscleLabel(c.primaryMuscle)}`).includes(wanted));
   const muscles = [...new Set(shown.map((c) => c.primaryMuscle))].sort((a, b) => muscleLabel(a).localeCompare(muscleLabel(b), 'cs'));
+
+  if (creating) {
+    return (
+      <NewExerciseForm
+        initialName={query.trim()}
+        onCreated={(exercise) => {
+          onCreated(exercise);
+          onPick(exercise);
+        }}
+      />
+    );
+  }
 
   return (
     <div className="space-y-2">
@@ -393,6 +432,10 @@ function CatalogPicker({ catalog, onPick }: { catalog: CatalogExercise[]; onPick
         className="min-h-12 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 text-base text-zinc-100 placeholder:text-zinc-400"
       />
       {shown.length === 0 && <p className="py-3 text-sm text-zinc-400">Takový cvik v katalogu není.</p>}
+      <button type="button" onClick={() => setCreating(true)} className="flex min-h-11 items-center gap-1.5 rounded-lg px-1 text-sm text-emerald-300 active:bg-zinc-800">
+        <Plus aria-hidden className="size-4" />
+        Nový vlastní cvik
+      </button>
       {muscles.map((muscle) => (
         <section key={muscle} aria-label={muscleLabel(muscle)}>
           <h3 className="pt-2 pb-1 text-xs font-semibold text-zinc-400 first-letter:uppercase">{muscleLabel(muscle)}</h3>

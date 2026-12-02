@@ -10,7 +10,7 @@ import type { WeightConvention } from '../plans/types';
 import { INCREMENT_KG } from '../progress/stats';
 import { EquipmentList } from '../equipment/EquipmentList';
 import { Sheet } from '../../ui/ConfirmDialog';
-import { canComplete, isWorkingSet, previousFor, type ChosenEquipment } from './draft';
+import { canComplete, isTimed, isWorkingSet, previousFor, type ChosenEquipment } from './draft';
 import { formatPreviousSets } from './format';
 import type { CatalogExercise, DraftExercise, DraftSet, PreviousSet } from './types';
 
@@ -19,6 +19,7 @@ const weightHeading: Record<WeightConvention, string> = {
   total: 'kg celkem',
   machine: 'kg stroj',
   added_load: 'kg',
+  assisted_load: 'kg dopomoc',
 };
 
 const rirChoices = [0, 1, 2, 3, 4, 5];
@@ -30,7 +31,7 @@ const menuItem =
   'flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-base text-zinc-100 active:bg-zinc-800 disabled:text-zinc-600';
 
 export interface ExerciseActions {
-  updateSet: (setId: string, patch: Partial<Pick<DraftSet, 'weightKg' | 'reps' | 'rir' | 'rirUnknown'>>) => void;
+  updateSet: (setId: string, patch: Partial<Pick<DraftSet, 'weightKg' | 'reps' | 'durationSeconds' | 'rir' | 'rirUnknown'>>) => void;
   toggleSet: (setId: string) => void;
   addSet: (warmup: boolean) => void;
   removeLastSet: () => void;
@@ -65,7 +66,8 @@ interface Props {
   actions: ExerciseActions;
 }
 
-const setValues = (set: Pick<DraftSet, 'weightKg' | 'reps'>) => formatPreviousSets([{ weightKg: set.weightKg, reps: set.reps, rir: null }]);
+const setValues = (set: Pick<DraftSet, 'weightKg' | 'reps' | 'durationSeconds'>) =>
+  formatPreviousSets([{ weightKg: set.weightKg, reps: set.reps, durationSeconds: set.durationSeconds, rir: null }]);
 
 const rirText = (set: DraftSet) => (set.rirUnknown === true ? 'RIR ?' : set.rir !== null ? `RIR ${set.rir}` : '');
 
@@ -86,7 +88,8 @@ export function ExerciseCard({
   const allDone = !exercise.skipped && working.length > 0 && doneWorking.length === working.length;
   const previousEquipment = exercise.previous.find((p) => p.equipment)?.equipment ?? null;
   const equipment = exercise.equipment ?? null;
-  const targetText = `${target.sets} × ${target.repsMin}–${target.repsMax}`;
+  const timed = isTimed(exercise);
+  const targetText = `${target.sets} × ${target.repsMin}–${target.repsMax}${timed ? ' s' : ''}`;
 
   if (exercise.closed) {
     return (
@@ -175,7 +178,8 @@ export function ExerciseCard({
           <h2 className="text-lg leading-snug font-semibold">{exercise.name}</h2>
           <span className="flex items-baseline gap-2 text-sm text-zinc-400">
             <span className="min-w-0 flex-1">
-              {targetText} · RIR {target.rirMin}–{target.rirMax} · {muscleLabel(exercise.primaryMuscle)}
+              {targetText}
+              {!timed && ` · RIR ${target.rirMin}–${target.rirMax}`} · {muscleLabel(exercise.primaryMuscle)}
               {pairedWithNext && ' · superset s dalším'}
               {exercise.substitutedFrom && ' · náhrada'}
             </span>
@@ -358,6 +362,7 @@ export function ExerciseCard({
                   </button>
                 </div>
                 <EquipmentList
+                  exerciseId={exercise.exerciseId}
                   selectedId={exercise.equipmentId ?? null}
                   onSelect={(chosen) => {
                     actions.setEquipment(chosen);
@@ -413,7 +418,7 @@ export function ExerciseCard({
                     <span aria-hidden className="flex w-6 shrink-0 justify-center text-sm text-zinc-400 tabular-nums">
                       {set.warmup ? <Flame className="size-4 text-amber-400" /> : drop ? <CornerDownRight className="size-4 text-sky-300" /> : number}
                     </span>
-                    {set.weightKg !== null || set.reps !== null ? (
+                    {set.weightKg !== null || set.reps !== null || set.durationSeconds != null ? (
                       <span className="flex-1 font-medium tabular-nums">{setValues(set)}</span>
                     ) : (
                       <span className="flex-1 text-sm text-zinc-400 tabular-nums">{previous ? `minule ${setValues(previous)}` : 'nevyplněno'}</span>
@@ -478,6 +483,12 @@ function ActiveSet({ exercise, set, name, drop, canDrop, previous, actions, onDo
   // The stepper moves by the same increment the progression hint suggests; any other value can be typed.
   const step = INCREMENT_KG[exercise.weightConvention];
   const completable = canComplete(exercise, set);
+  const timed = isTimed(exercise);
+
+  function bumpSeconds(direction: -1 | 1) {
+    const base = set.durationSeconds ?? previous?.durationSeconds ?? exercise.target.repsMin - direction * 5;
+    actions.updateSet(set.id, { durationSeconds: Math.min(999, Math.max(1, base + direction * 5)) });
+  }
 
   // Stepping from an empty field starts at last time's value, so one tap means "a bit more than last time".
   function bumpWeight(direction: -1 | 1) {
@@ -535,50 +546,81 @@ function ActiveSet({ exercise, set, name, drop, canDrop, previous, actions, onDo
         </button>
       </div>
 
-      <div className="flex items-center gap-2">
-        <button type="button" className={stepButton} onClick={() => bumpReps(-1)} aria-label={`Ubrat opakování (${name})`}>
-          <Minus aria-hidden className="size-6" />
-        </button>
-        <div className="relative min-w-0 flex-1">
-          <NumberInput
-            label={`Opakování, ${name}`}
-            large
-            value={set.reps}
-            parse={(text) => parseInteger(text, 500)}
-            placeholder={formatNumber(previous?.reps ?? null)}
-            onCommit={(reps) => actions.updateSet(set.id, { reps })}
-          />
-          <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0.5 text-center text-[11px] text-zinc-400">
-            opakování
-          </span>
-        </div>
-        <button type="button" className={stepButton} onClick={() => bumpReps(1)} aria-label={`Přidat opakování (${name})`}>
-          <Plus aria-hidden className="size-6" />
-        </button>
-      </div>
-
-      <div role="group" aria-label={`RIR, ${name}`} className="flex items-center gap-1">
-        <span aria-hidden className="w-8 shrink-0 text-xs text-zinc-400">
-          RIR
-        </span>
-        {[...rirChoices, null].map((value) => {
-          const pressed = value === null ? set.rirUnknown === true : set.rir === value && set.rirUnknown !== true;
-          return (
-            <button
-              key={value ?? '?'}
-              type="button"
-              aria-pressed={pressed}
-              title={value === null ? 'Nevím, kolik by ještě šlo' : undefined}
-              onClick={() =>
-                actions.updateSet(set.id, pressed ? { rir: null, rirUnknown: false } : { rir: value, rirUnknown: value === null })
-              }
-              className="min-h-11 min-w-0 flex-1 rounded-lg border border-zinc-700 text-base tabular-nums text-zinc-200 active:bg-zinc-800 aria-pressed:border-emerald-400 aria-pressed:bg-emerald-500/15 aria-pressed:text-emerald-200"
-            >
-              {value ?? '?'}
+      {timed ? (
+        <>
+          <div className="flex items-center gap-2">
+            <button type="button" className={stepButton} onClick={() => bumpSeconds(-1)} aria-label={`Ubrat čas (${name})`}>
+              <Minus aria-hidden className="size-6" />
             </button>
-          );
-        })}
-      </div>
+            <div className="relative min-w-0 flex-1">
+              <NumberInput
+                label={`Čas, ${name}`}
+                large
+                value={set.durationSeconds ?? null}
+                parse={(text) => {
+                  const seconds = parseInteger(text, 999);
+                  return seconds !== null && seconds > 0 ? seconds : null;
+                }}
+                placeholder={formatNumber(previous?.durationSeconds ?? null)}
+                onCommit={(durationSeconds) => actions.updateSet(set.id, { durationSeconds })}
+              />
+              <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0.5 text-center text-[11px] text-zinc-400">
+                sekundy
+              </span>
+            </div>
+            <button type="button" className={stepButton} onClick={() => bumpSeconds(1)} aria-label={`Přidat čas (${name})`}>
+              <Plus aria-hidden className="size-6" />
+            </button>
+          </div>
+        </>
+      ) : (
+        <div className="flex items-center gap-2">
+          <button type="button" className={stepButton} onClick={() => bumpReps(-1)} aria-label={`Ubrat opakování (${name})`}>
+            <Minus aria-hidden className="size-6" />
+          </button>
+          <div className="relative min-w-0 flex-1">
+            <NumberInput
+              label={`Opakování, ${name}`}
+              large
+              value={set.reps}
+              parse={(text) => parseInteger(text, 500)}
+              placeholder={formatNumber(previous?.reps ?? null)}
+              onCommit={(reps) => actions.updateSet(set.id, { reps })}
+            />
+            <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0.5 text-center text-[11px] text-zinc-400">
+              opakování
+            </span>
+          </div>
+          <button type="button" className={stepButton} onClick={() => bumpReps(1)} aria-label={`Přidat opakování (${name})`}>
+            <Plus aria-hidden className="size-6" />
+          </button>
+        </div>
+      )}
+
+      {!timed && (
+        <div role="group" aria-label={`RIR, ${name}`} className="flex items-center gap-1">
+          <span aria-hidden className="w-8 shrink-0 text-xs text-zinc-400">
+            RIR
+          </span>
+          {[...rirChoices, null].map((value) => {
+            const pressed = value === null ? set.rirUnknown === true : set.rir === value && set.rirUnknown !== true;
+            return (
+              <button
+                key={value ?? '?'}
+                type="button"
+                aria-pressed={pressed}
+                title={value === null ? 'Nevím, kolik by ještě šlo' : undefined}
+                onClick={() =>
+                  actions.updateSet(set.id, pressed ? { rir: null, rirUnknown: false } : { rir: value, rirUnknown: value === null })
+                }
+                className="min-h-11 min-w-0 flex-1 rounded-lg border border-zinc-700 text-base tabular-nums text-zinc-200 active:bg-zinc-800 aria-pressed:border-emerald-400 aria-pressed:bg-emerald-500/15 aria-pressed:text-emerald-200"
+              >
+                {value ?? '?'}
+              </button>
+            );
+          })}
+        </div>
+      )}
       {set.rir !== null && set.rir > 5 && <p className="text-xs text-zinc-400">Zapsáno RIR {set.rir}.</p>}
 
       <div className="flex gap-2">
@@ -604,7 +646,7 @@ function ActiveSet({ exercise, set, name, drop, canDrop, previous, actions, onDo
               Hotovo
             </>
           ) : (
-            'Vyplň váhu a opakování'
+            timed ? 'Vyplň čas' : 'Vyplň váhu a opakování'
           )}
         </button>
         {set.completed && (

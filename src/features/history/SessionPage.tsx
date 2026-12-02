@@ -104,9 +104,9 @@ function SessionEditor({ userId, original, others }: { userId: string; original:
               ) : (
                 <div className="mt-2 grid grid-cols-[1.25rem_1fr_1fr_3.25rem_3rem] items-center gap-x-1.5 gap-y-1.5">
                   <span />
-                  <span className="text-center text-xs text-zinc-400">{sets.some((s) => (s.weightKg ?? 0) < 0) ? 'kg dopomoc' : 'kg'}</span>
-                  <span className="text-center text-xs text-zinc-400">opak.</span>
-                  <span className="text-center text-xs text-zinc-400">RIR</span>
+                  <span className="text-center text-xs text-zinc-400">{first.weightConvention === 'assisted_load' || sets.some((s) => (s.weightKg ?? 0) < 0) ? 'kg dopomoc' : 'kg'}</span>
+                  <span className="text-center text-xs text-zinc-400">{first.trackingType === 'duration' ? 'sekundy' : 'opak.'}</span>
+                  <span className="text-center text-xs text-zinc-400">{first.trackingType === 'duration' ? '' : 'RIR'}</span>
                   <span />
                   {sets.map((set) => {
                     const drop = set.dropSet === true;
@@ -123,25 +123,43 @@ function SessionEditor({ userId, original, others }: { userId: string; original:
                           parse={parseDecimal}
                           onCommit={(value) => patch(set.id, { weightKg: value === null ? null : sign * value })}
                         />
-                        <NumberInput
-                          label={`Opakování, ${name}`}
-                          disabled={locked}
-                          value={set.reps}
-                          parse={(text) => parseInteger(text, 500)}
-                          onCommit={(reps) => patch(set.id, { reps })}
-                        />
-                        <RirSelect
-                          label={`RIR, ${name}`}
-                          disabled={locked}
-                          rir={set.rir}
-                          unknown={set.rirUnknown}
-                          onCommit={(value) => patch(set.id, value)}
-                        />
+                        {set.trackingType === 'duration' ? (
+                          <>
+                            <NumberInput
+                              label={`Čas, ${name}`}
+                              disabled={locked}
+                              value={set.durationSeconds}
+                              parse={(text) => {
+                                const seconds = parseInteger(text, 999);
+                                return seconds !== null && seconds > 0 ? seconds : null;
+                              }}
+                              onCommit={(durationSeconds) => patch(set.id, { durationSeconds })}
+                            />
+                            <span />
+                          </>
+                        ) : (
+                          <>
+                            <NumberInput
+                              label={`Opakování, ${name}`}
+                              disabled={locked}
+                              value={set.reps}
+                              parse={(text) => parseInteger(text, 500)}
+                              onCommit={(reps) => patch(set.id, { reps })}
+                            />
+                            <RirSelect
+                              label={`RIR, ${name}`}
+                              disabled={locked}
+                              rir={set.rir}
+                              unknown={set.rirUnknown}
+                              onCommit={(value) => patch(set.id, value)}
+                            />
+                          </>
+                        )}
                         <button
                           type="button"
                           aria-label={`Odcvičeno, ${name}`}
                           aria-pressed={set.completed}
-                          disabled={locked || (!set.completed && set.reps === null)}
+                          disabled={locked || (!set.completed && (set.trackingType === 'duration' ? set.durationSeconds === null : set.reps === null))}
                           onClick={() => patch(set.id, { completed: !set.completed })}
                           className="min-h-12 rounded-xl border border-zinc-600 text-xl font-bold text-zinc-400 disabled:opacity-40 aria-pressed:border-emerald-400 aria-pressed:bg-emerald-500 aria-pressed:text-zinc-950"
                         >

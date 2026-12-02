@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, Json } from '../../lib/database.types';
 import { networkFirst } from '../../lib/local-db';
 import { supabase } from '../../lib/supabase';
-import type { WeightConvention } from '../plans/types';
+import type { TrackingType, WeightConvention } from '../plans/types';
 import type { SaveFailure } from '../sync/types';
 import type { PreviousRow } from './previous';
 import type { CatalogExercise, SessionPayload } from './types';
@@ -61,18 +61,21 @@ export function createSupabaseSessionRepository(client: SupabaseClient<Database>
         rirUnknown: row.rir_unknown,
         equipment: row.equipment,
         equipmentId: row.equipment_id,
+        durationSeconds: row.duration_seconds,
         completedAt: row.completed_at,
       }));
     },
 
     async getCatalog() {
-      const { data, error } = await client.from('exercises').select('id, name, primary_muscle, weight_convention').order('name');
+      const { data, error } = await client.from('exercises').select('id, name, primary_muscle, weight_convention, tracking_type, created_by').order('name');
       if (error) throw error;
       return data.map((row) => ({
         id: row.id,
         name: row.name,
         primaryMuscle: row.primary_muscle,
         weightConvention: row.weight_convention as WeightConvention,
+        trackingType: row.tracking_type as TrackingType,
+        createdBy: row.created_by,
       }));
     },
   };

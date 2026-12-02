@@ -5,6 +5,7 @@ import {
   postponeExercise, remainingSetCount, removeSet, setAssisted, setEquipment, setPrevious, substituteExercise, toggleSetCompleted, toggleSkipped, toSessionPayload,
   updateSet,
 } from './draft';
+import { formatPreviousSets } from './format';
 import { pickPrevious, previousFromPayload, previousFromServer } from './previous';
 import type { DraftSession, PreviousSet } from './types';
 
@@ -359,7 +360,7 @@ describe('previous values', () => {
     const previous = previousFromPayload(toSessionPayload(draft, '2026-12-01T11:00:00.000Z', 'm'));
     expect([...previous.keys()]).toEqual(['hack_squat']);
     expect(previous.get('hack_squat')).toEqual({
-      weightConvention: 'machine', completedAt: '2026-12-01T11:00:00.000Z', sets: [{ weightKg: 100, reps: 10, rir: null, rirUnknown: false, equipment: null, equipmentId: null }],
+      weightConvention: 'machine', completedAt: '2026-12-01T11:00:00.000Z', sets: [{ weightKg: 100, reps: 10, rir: null, rirUnknown: false, equipment: null, equipmentId: null, durationSeconds: null }],
     });
   });
 
@@ -372,5 +373,57 @@ describe('previous values', () => {
     expect(pickPrevious('total', server, local)).toBeNull();
     expect(pickPrevious('machine', { ...server, weightConvention: 'total' }, local)).toBe(local);
     expect(pickPrevious('machine', undefined, undefined)).toBeNull();
+  });
+});
+
+describe('timed exercises', () => {
+  const holdDay: PlanDay = {
+    ...day,
+    exercises: [planExercise({ exerciseId: 'back_extension_hold', name: 'Hold', weightConvention: 'added_load', trackingType: 'duration', repsMin: 30, repsMax: 60 })],
+  };
+  const start = (previous: PreviousSet[] = []) =>
+    createDraft({ id: 's', userId: 'u', day: holdDay, startedAt: '2026-12-01T10:00:00.000Z', previous: new Map([['back_extension_hold', previous]]), newId: () => crypto.randomUUID() });
+
+  it('need seconds, not repetitions, and a load is optional', () => {
+    let draft = start();
+    const hold = draft.exercises[0]!;
+    const first = hold.sets[0]!;
+    expect(hold).toMatchObject({ trackingType: 'duration', target: { repsMin: 30, repsMax: 60 } });
+    expect(canComplete(hold, first)).toBe(false);
+    draft = updateSet(draft, hold.key, first.id, { reps: 10 });
+    expect(canComplete(draft.exercises[0]!, draft.exercises[0]!.sets[0]!)).toBe(false);
+    draft = updateSet(draft, hold.key, first.id, { reps: null, durationSeconds: 45 });
+    expect(canComplete(draft.exercises[0]!, draft.exercises[0]!.sets[0]!)).toBe(true);
+
+    draft = toggleSetCompleted(draft, hold.key, first.id, NOW);
+    expect(draft.exercises[0]!.sets[0]).toMatchObject({ completed: true, durationSeconds: 45, reps: null, weightKg: 0 });
+    expect(draft.timer).not.toBeNull();
+    const payload = toSessionPayload(draft, '2026-12-01T11:00:00.000Z', 'm');
+    expect(payload.sets[0]).toMatchObject({ tracking_type: 'duration', duration_seconds: 45, reps: null, weight_kg: 0, target_snapshot: { tracking_type: 'duration', reps_min: 30, reps_max: 60 } });
+    expect(previousFromPayload(payload).get('back_extension_hold')!.sets[0]).toMatchObject({ durationSeconds: 45, reps: null });
+  });
+
+  it('adopt last time\'s seconds on a single tap and show them as seconds', () => {
+    const previous: PreviousSet[] = [{ weightKg: 10, reps: null, rir: null, durationSeconds: 50 }, { weightKg: 10, reps: null, rir: null, durationSeconds: 40 }];
+    const draft = start(previous);
+    const hold = draft.exercises[0]!;
+    expect(canComplete(hold, hold.sets[0]!)).toBe(true);
+    const done = toggleSetCompleted(draft, hold.key, hold.sets[1]!.id, NOW);
+    expect(done.exercises[0]!.sets[1]).toMatchObject({ weightKg: 10, durationSeconds: 40, completed: true });
+    expect(formatPreviousSets(previous)).toBe('10 kg × 50 s / 40 s');
+    expect(formatPreviousSets([{ weightKg: 0, reps: null, rir: null, durationSeconds: 60 }, { weightKg: null, reps: null, rir: null, durationSeconds: 45 }])).toBe('60 s / 45 s');
+  });
+
+  it('normal exercises ignore seconds, and swapping between the two kinds resets the target range', () => {
+    let draft = build();
+    const squat = draft.exercises[0]!;
+    draft = updateSet(draft, squat.key, squat.sets[0]!.id, { weightKg: 100, reps: 10, durationSeconds: 30 });
+    draft = toggleSetCompleted(draft, squat.key, squat.sets[0]!.id, NOW);
+    expect(toSessionPayload(draft, null, 'm').sets[0]).toMatchObject({ tracking_type: 'reps', reps: 10, duration_seconds: null });
+
+    const swapped = substituteExercise(draft, squat.key, { id: 'back_extension_hold', name: 'Hold', primaryMuscle: 'lower_back', weightConvention: 'added_load', trackingType: 'duration' }, []);
+    expect(swapped.exercises[0]).toMatchObject({ trackingType: 'duration', target: { sets: 3, repsMin: 30, repsMax: 60 } });
+    const back = substituteExercise(swapped, squat.key, { id: 'leg_press', name: 'Leg Press', primaryMuscle: 'quadriceps', weightConvention: 'machine' }, []);
+    expect(back.exercises[0]).toMatchObject({ trackingType: 'reps', target: { repsMin: 8, repsMax: 12 } });
   });
 });

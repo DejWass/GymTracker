@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import pg from 'pg';
 
 // Requires the local Supabase stack (npm run db:start) and .env.local (npm run env:local).
@@ -54,7 +55,8 @@ async function pickMachine(page: Page, card: Locator, name: string, add = false)
   const sheet = page.getByRole('dialog');
   await sheet.getByLabel('Hledat nebo přidat stroj').fill(name);
   if (add) await sheet.getByRole('button', { name: `Přidat stroj ${name}` }).click();
-  else await sheet.getByRole('button', { name, exact: true }).click();
+  // The row may carry a note under the name (linked to this exercise), so match the start only.
+  else await sheet.getByRole('button', { name: new RegExp(`^${name}`) }).click();
   await expect(card.getByRole('button', { name: `Stroj: ${name}` })).toBeVisible();
 }
 
@@ -429,7 +431,7 @@ test('machines: shared list, favourites first, previous values and progress per 
   await expect(sheet.getByRole('button', { name: `Oblíbený, ${first}` })).toHaveAttribute('aria-pressed', 'true');
   await sheet.getByLabel('Hledat nebo přidat stroj').fill('');
   await expect(sheet.getByRole('list', { name: 'Stroje' }).getByRole('listitem').nth(1)).toContainText(first);
-  await sheet.getByRole('button', { name: first, exact: true }).click();
+  await sheet.getByRole('button', { name: new RegExp(`^${first}`) }).click();
   await expect(press.getByTestId('previous')).toContainText(`${first}20 kg × 8`);
   await expect(press.getByLabel('Váha, série 1')).toHaveAttribute('placeholder', '20');
   await expect(page.getByTestId('progress')).toHaveAttribute('data-saved', 'true');
@@ -540,4 +542,177 @@ test('build an own plan: days, exercises, prescription and superset; reset to th
   // The logged workout is still in the history under its own name.
   await page.getByRole('link', { name: 'Historie' }).click();
   await expect(page.getByRole('list', { name: 'Tréninky' }).getByRole('listitem').first()).toContainText('Trénink Nohy');
+});
+
+test('own exercise: add it, link a machine, use it in the plan; it cannot be deleted while in use', async ({ page }) => {
+  await signUp(page);
+  const name = uniqueName('Landmine Press');
+  const machine = uniqueName('Landmine');
+  const other = uniqueName('Jiný stroj');
+
+  // Catalog management: a new exercise, then the machine it is done on.
+  await page.getByRole('navigation', { name: 'Hlavní' }).getByRole('link', { name: 'Nastavení' }).click();
+  await page.getByRole('link', { name: /Cviky/ }).click();
+  await expect(page.getByRole('heading', { name: 'Cviky' })).toBeVisible();
+  await page.getByLabel('Hledat cvik').fill(name);
+  await page.getByRole('button', { name: 'Nový cvik' }).click();
+  const form = page.getByRole('dialog');
+  await expect(form.getByLabel('Název cviku')).toHaveValue(name);
+  await expect(form.getByRole('button', { name: 'Přidat cvik' })).toBeDisabled();
+  await form.getByLabel('Hlavní partie').selectOption({ label: 'prsa' });
+  await form.getByLabel('Jak se počítá váha').selectOption({ label: 'váha celkem' });
+  await form.getByRole('button', { name: 'Přidat cvik' }).click();
+
+  const item = page.getByRole('region', { name });
+  await expect(item).toContainText('váha celkem · vlastní');
+  await item.getByRole('button', { name: 'Přidat stroj' }).click();
+  const picker = page.getByRole('dialog');
+  await picker.getByLabel('Hledat nebo přidat stroj').fill(machine);
+  await picker.getByRole('button', { name: `Přidat stroj ${machine}` }).click();
+  await expect(item.getByRole('list', { name: `Stroje pro ${name}` }).getByRole('listitem')).toHaveText([machine]);
+  await expect(item).toContainText('stroje: 1');
+
+  // A built-in exercise offers no editing.
+  await page.getByLabel('Hledat cvik').fill('Hack Squat');
+  await page.getByRole('region', { name: 'Hack Squat' }).getByRole('button').first().click();
+  await expect(page.getByRole('region', { name: 'Hack Squat' })).toContainText('Vestavěný cvik');
+
+  // A second machine, not linked to anything, to compare the order in the picker.
+  await page.getByRole('navigation', { name: 'Hlavní' }).getByRole('link', { name: 'Nastavení' }).click();
+  await page.getByRole('link', { name: /Stroje/ }).click();
+  await page.getByLabel('Hledat nebo přidat stroj').fill(other);
+  await page.getByRole('button', { name: `Přidat stroj ${other}` }).click();
+  await page.getByLabel('Hledat nebo přidat stroj').fill(other);
+  await page.getByRole('button', { name: `Oblíbený, ${other}` }).click();
+  await expect(page.getByRole('button', { name: `Oblíbený, ${other}` })).toHaveAttribute('aria-pressed', 'true');
+
+  // The plan can use the new exercise, and a brand new one can be created right from the picker.
+  await page.getByRole('link', { name: 'Trénink' }).click();
+  await page.getByRole('link', { name: 'Upravit plán' }).click();
+  const days = page.getByRole('navigation', { name: 'Dny plánu' });
+  await days.getByRole('button', { name: 'Den', exact: true }).click();
+  await page.getByRole('button', { name: 'Přidat cvik' }).click();
+  const catalog = page.getByRole('dialog');
+  await catalog.getByLabel('Hledat cvik').fill(name);
+  await catalog.getByRole('button', { name }).click();
+  const second = uniqueName('Kettlebell Swing');
+  await page.getByRole('button', { name: 'Přidat cvik' }).click();
+  await catalog.getByLabel('Hledat cvik').fill(second);
+  await catalog.getByRole('button', { name: 'Nový vlastní cvik' }).click();
+  await catalog.getByLabel('Hlavní partie').selectOption({ label: 'hýždě' });
+  await catalog.getByLabel('Jak se počítá váha').selectOption({ label: 'váha celkem' });
+  await catalog.getByRole('button', { name: 'Přidat cvik' }).click();
+  await expect(page.getByRole('region', { name: second })).toBeVisible();
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Posunout den dřív' }).click();
+  await page.getByRole('button', { name: 'Uložit plán' }).click();
+  await expect(page.getByTestId('next-day')).toHaveText('Trénink D');
+
+  // In the workout the machine linked to the exercise is offered first, even before a favourite.
+  await page.getByRole('button', { name: 'Začít trénink D' }).click();
+  const card = page.getByRole('region', { name });
+  await card.getByRole('button', { name: /^Stroj:/ }).click();
+  const sheet = page.getByRole('dialog');
+  const machines = sheet.getByRole('list', { name: 'Stroje' }).getByRole('listitem');
+  await expect(machines.nth(1)).toContainText(machine);
+  await expect(machines.nth(1)).toContainText('k tomuto cviku');
+  await expect(machines.nth(2)).toContainText(other);
+  await sheet.getByRole('button', { name: new RegExp(`^${machine}`) }).click();
+  await expect(card.getByRole('button', { name: `Stroj: ${machine}` })).toBeVisible();
+  await card.getByLabel('Váha, série 1').fill('40');
+  await card.getByLabel('Opakování, série 1').fill('10');
+  await card.getByRole('button', { name: 'Hotovo, série 1' }).click();
+  await finish(page);
+  await expect(page.getByTestId('next-day')).toHaveText('Trénink A');
+  await page.getByRole('navigation', { name: 'Dny plánu' }).getByRole('button', { name: /^D/ }).click();
+  await expect(page.getByTestId('last-time').first()).toHaveText('Minule 40 kg × 10');
+
+  // In a plan and in the history: it can be renamed, not deleted.
+  await page.getByRole('navigation', { name: 'Hlavní' }).getByRole('link', { name: 'Nastavení' }).click();
+  await page.getByRole('link', { name: /Cviky/ }).click();
+  await page.getByLabel('Hledat cvik').fill(name);
+  await item.getByRole('button').first().click();
+  await item.getByRole('button', { name: 'Smazat cvik' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Smazat' }).click();
+  await expect(item.getByRole('alert')).toContainText('smazat nejde');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test('timed exercise: target in seconds, typed or stepped time, saved, shown and exported', async ({ page }) => {
+  await signUp(page);
+
+  // A hold goes into the plan with a target in seconds and no RIR.
+  await page.getByRole('link', { name: 'Upravit plán' }).click();
+  await page.getByRole('navigation', { name: 'Dny plánu' }).getByRole('button', { name: 'Den', exact: true }).click();
+  await page.getByRole('button', { name: 'Přidat cvik' }).click();
+  const catalog = page.getByRole('dialog');
+  await catalog.getByLabel('Hledat cvik').fill('isometric');
+  await catalog.getByRole('button', { name: 'Isometric Back Extension Hold' }).click();
+  const row = page.getByRole('region', { name: 'Isometric Back Extension Hold' });
+  await expect(row).toContainText('3 × 30–60 s');
+  await expect(row.getByRole('group', { name: 'RIR od' })).toHaveCount(0);
+  await row.getByRole('button', { name: 'Méně: Čas do' }).click();
+  await expect(row).toContainText('3 × 30–55 s');
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Posunout den dřív' }).click();
+  await page.getByRole('button', { name: 'Uložit plán' }).click();
+  await expect(page.getByRole('list').getByRole('listitem')).toHaveText([/Isometric Back Extension Hold.*3 × 30–55 s/]);
+
+  // Logging: no repetitions and no RIR, just seconds.
+  await page.getByRole('button', { name: 'Začít trénink D' }).click();
+  const card = page.getByRole('region', { name: 'Isometric Back Extension Hold' });
+  await expect(card).toContainText('3 × 30–55 s');
+  await expect(card.getByLabel('Opakování, série 1')).toHaveCount(0);
+  await expect(card.getByRole('group', { name: 'RIR, série 1' })).toHaveCount(0);
+  const done = card.getByRole('button', { name: 'Hotovo, série 1' });
+  await expect(done).toBeDisabled();
+  // The time is measured elsewhere (a watch) and typed in.
+  await card.getByLabel('Čas, série 1').fill('0');
+  await expect(card.getByLabel('Čas, série 1')).toHaveAttribute('aria-invalid', 'true');
+  await expect(done).toBeDisabled();
+  await card.getByLabel('Čas, série 1').fill('45');
+  await done.click();
+  await expect(card.getByTestId('set-row').first()).toContainText('45 s');
+  await expect(page.getByTestId('progress')).toHaveText('Hotovo 1 z 3 sérií');
+  await expect(page.getByRole('timer')).toBeVisible();
+
+  // Second hold with a load, by the stepper: it starts from the target.
+  await card.getByRole('button', { name: 'Přidat čas (série 2)' }).click();
+  await expect(card.getByLabel('Čas, série 2')).toHaveValue('30');
+  await card.getByLabel('Váha, série 2').fill('10');
+  await card.getByRole('button', { name: 'Hotovo, série 2' }).click();
+
+  await expect(page.getByTestId('progress')).toHaveAttribute('data-saved', 'true');
+  await page.reload();
+  await expect(card.getByTestId('set-row').first()).toContainText('45 s');
+  await expect(card.getByTestId('set-row').nth(1)).toContainText('10 kg × 30 s');
+  await finish(page);
+  await expect(page.getByRole('region', { name: 'Synchronizace' })).toHaveCount(0, { timeout: 15_000 });
+
+  // History, editing, progress and the export all speak seconds.
+  await page.getByRole('link', { name: 'Historie' }).click();
+  const sessions = page.getByRole('list', { name: 'Tréninky' }).getByRole('listitem');
+  await expect(sessions.first()).toContainText('2 z 3 sérií');
+  await sessions.first().getByRole('link').click();
+  const edited = page.getByRole('region', { name: 'Isometric Back Extension Hold' });
+  await expect(edited.getByLabel('Čas, série 1')).toHaveValue('45');
+  await expect(edited.getByLabel('Opakování, série 1')).toHaveCount(0);
+  await page.getByRole('link', { name: 'Historie' }).click();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: /Exportovat moje data/ }).click();
+  const exported = JSON.parse(readFileSync(await (await download).path(), 'utf8'));
+  const sets = exported.sessions[0].workout_sets.filter((s: { completed: boolean }) => s.completed);
+  expect(sets.map((s: { tracking_type: string; duration_seconds: number; reps: number | null }) => [s.tracking_type, s.duration_seconds, s.reps]).sort()).toEqual([
+    ['duration', 30, null],
+    ['duration', 45, null],
+  ]);
+
+  await page.getByRole('link', { name: 'Progres' }).click();
+  await expect(page.getByRole('row', { name: /^spodní záda/ })).toContainText('2');
+  const stats = page.getByRole('listitem').filter({ hasText: 'Isometric Back Extension Hold' });
+  await expect(stats).toContainText('nejlepší 10 × 30 s');
+  await expect(stats).toContainText('cvik na čas');
+
+  // Next time the seconds are offered again.
+  await page.getByRole('link', { name: 'Trénink' }).click();
+  await page.getByRole('navigation', { name: 'Dny plánu' }).getByRole('button', { name: /^D/ }).click();
+  await expect(page.getByTestId('last-time').first()).toHaveText('Minule 0 kg × 45 s · 10 kg × 30 s');
 });

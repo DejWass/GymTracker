@@ -1,4 +1,4 @@
-import type { WeightConvention } from '../plans/types';
+import type { TrackingType, WeightConvention } from '../plans/types';
 import type { Suggestion } from '../progress/stats';
 
 export interface SetTarget {
@@ -16,6 +16,8 @@ export interface PreviousSet {
   reps: number | null;
   rir: number | null;
   rirUnknown?: boolean;
+  /** Seconds held, for a timed set; `reps` is null then. */
+  durationSeconds?: number | null;
   /** Machine the exercise was done on last time: its name on the day and its entry in the shared list. */
   equipment?: string | null;
   equipmentId?: string | null;
@@ -26,6 +28,8 @@ export interface DraftSet {
   /** Always the absolute value; `DraftExercise.assisted` decides the sign. */
   weightKg: number | null;
   reps: number | null;
+  /** Seconds held, for a timed exercise; `reps` stays null then. */
+  durationSeconds?: number | null;
   rir: number | null;
   /** The lifter cannot tell how many reps were left; `rir` stays null. */
   rirUnknown?: boolean;
@@ -41,6 +45,8 @@ export interface DraftExercise {
   name: string;
   primaryMuscle: string;
   weightConvention: WeightConvention;
+  /** Missing means repetitions. Timed: sets are logged in seconds and the target range is in seconds. */
+  trackingType?: TrackingType;
   target: SetTarget;
   supersetKey: string | null;
   skipped: boolean;
@@ -81,6 +87,9 @@ export interface CatalogExercise {
   name: string;
   primaryMuscle: string;
   weightConvention: WeightConvention;
+  trackingType?: TrackingType;
+  /** Member who added it; null or missing for a built-in exercise. */
+  createdBy?: string | null;
 }
 
 export interface SessionSetPayload {
@@ -97,6 +106,8 @@ export interface SessionSetPayload {
   rir_unknown?: boolean;
   equipment?: string | null;
   equipment_id?: string | null;
+  tracking_type?: TrackingType;
+  duration_seconds?: number | null;
   drop_set?: boolean;
   completed: boolean;
   warmup: boolean;

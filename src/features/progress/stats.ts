@@ -16,6 +16,8 @@ export function epley(loadKg: number, reps: number): number | null {
  */
 export function movedLoad(convention: WeightConvention, weightKg: number | null, bodyweightKg: number | null): number | null {
   if (weightKg === null) return null;
+  // Assistance takes load off by an amount no simple model captures: no estimate rather than a wrong one.
+  if (convention === 'assisted_load') return null;
   if (convention !== 'added_load') return weightKg;
   return bodyweightKg === null ? null : bodyweightKg + weightKg;
 }
@@ -26,6 +28,8 @@ export interface TrendPoint {
   /** Logged weight of the top set, in the exercise's own convention. */
   weightKg: number | null;
   reps: number | null;
+  /** Seconds held when the set was timed; `reps` is null then. */
+  durationSeconds: number | null;
   e1rm: number | null;
 }
 
@@ -39,6 +43,8 @@ export interface ExerciseStats {
   /** Loads on different machines are not comparable either, so each machine is its own series. Null: no machine. */
   equipmentId: string | null;
   equipment: string | null;
+  /** Sets are holds measured in seconds. */
+  timed: boolean;
   /** Oldest first. */
   trend: TrendPoint[];
   best: TrendPoint;
@@ -48,11 +54,14 @@ export interface ExerciseStats {
  * The estimate decides only when both sets have one. Otherwise heavier wins, then more reps:
  * a 12-rep set has no estimate, but it still beats 10 reps with the same weight.
  */
-const better = (a: TrendPoint, b: TrendPoint): TrendPoint => {
+const better = (a: TrendPoint, b: TrendPoint, lessIsBetter = false): TrendPoint => {
   if (a.e1rm !== null && b.e1rm !== null) return b.e1rm > a.e1rm ? b : a;
-  const [aw, bw] = [a.weightKg ?? -Infinity, b.weightKg ?? -Infinity];
-  if (aw !== bw) return bw > aw ? b : a;
-  return (b.reps ?? 0) > (a.reps ?? 0) ? b : a;
+  // With assistance the lighter set is the better one.
+  const missing = lessIsBetter ? Infinity : -Infinity;
+  const [aw, bw] = [a.weightKg ?? missing, b.weightKg ?? missing];
+  if (aw !== bw) return (lessIsBetter ? bw < aw : bw > aw) ? b : a;
+  // Same load: more repetitions, or a longer hold, is the better set.
+  return (b.durationSeconds ?? b.reps ?? 0) > (a.durationSeconds ?? a.reps ?? 0) ? b : a;
 };
 
 export function exerciseStats(sessions: readonly HistorySession[]): ExerciseStats[] {
@@ -70,16 +79,18 @@ export function exerciseStats(sessions: readonly HistorySession[]): ExerciseStat
         completedAt: session.completedAt,
         weightKg: set.weightKg,
         reps: set.reps,
-        e1rm: load !== null && set.reps !== null ? epley(load, set.reps) : null,
+        durationSeconds: set.durationSeconds ?? null,
+        // A hold says nothing about a one-rep maximum.
+        e1rm: load !== null && set.reps !== null && set.trackingType !== 'duration' ? epley(load, set.reps) : null,
       };
       const current = tops.get(key);
-      tops.set(key, { set, point: current ? better(current.point, point) : point });
+      tops.set(key, { set, point: current ? better(current.point, point, set.weightConvention === 'assisted_load') : point });
     }
     for (const [key, { set, point }] of tops) {
       const entry = stats.get(key);
       if (entry) {
         entry.trend.push(point);
-        entry.best = better(entry.best, point);
+        entry.best = better(entry.best, point, set.weightConvention === 'assisted_load');
         entry.name = set.exerciseName;
         entry.equipment = set.equipment;
       } else {
@@ -91,6 +102,7 @@ export function exerciseStats(sessions: readonly HistorySession[]): ExerciseStat
           weightConvention: set.weightConvention,
           equipmentId: set.equipmentId ?? null,
           equipment: set.equipment,
+          timed: set.trackingType === 'duration',
           trend: [point],
           best: point,
         });
@@ -149,6 +161,7 @@ export const INCREMENT_KG: Record<WeightConvention, number> = {
   total: 2.5,
   machine: 2.5,
   added_load: 2.5,
+  assisted_load: 2.5,
 };
 
 export type Suggestion = { kind: 'increase' | 'reduceAssistance'; byKg: number };
@@ -169,10 +182,17 @@ export function suggestProgression(lastSets: readonly HistorySet[]): Suggestion 
   const rirMin = num(first.target.rir_min);
   if (prescribed === null || repsMax === null || rirMin === null || first.target.skipped === true) return null;
   if (working.length < prescribed || working.some((s) => !s.completed)) return null;
-  const allAtTop = working.every((s) => s.reps !== null && s.reps >= repsMax && s.rir !== null && s.rir >= rirMin && s.weightKg !== null);
+  // A timed exercise is at the top when every hold reached the upper target in seconds; holds are not rated by RIR.
+  const timed = first.trackingType === 'duration';
+  const allAtTop = timed
+    ? working.every((s) => s.durationSeconds !== null && s.durationSeconds >= repsMax && s.weightKg !== null)
+    : working.every((s) => s.reps !== null && s.reps >= repsMax && s.rir !== null && s.rir >= rirMin && s.weightKg !== null);
   if (!allAtTop) return null;
   const byKg = INCREMENT_KG[first.weightConvention];
-  const assisted = first.weightConvention === 'added_load' && working.some((s) => (s.weightKg ?? 0) < 0);
+  const assisted =
+    first.weightConvention === 'assisted_load' || (first.weightConvention === 'added_load' && working.some((s) => (s.weightKg ?? 0) < 0));
+  // Nothing left to take off: unassisted is the next step, not a smaller number.
+  if (first.weightConvention === 'assisted_load' && working.every((s) => s.weightKg === 0)) return null;
   return { kind: assisted ? 'reduceAssistance' : 'increase', byKg };
 }
 
@@ -204,7 +224,7 @@ export function lastOnEquipment(
   sessions: readonly HistorySession[],
   exercise: { exerciseId: string; weightConvention: WeightConvention },
   equipmentId: string | null,
-): { previous: Array<Pick<HistorySet, 'weightKg' | 'reps' | 'rir' | 'rirUnknown' | 'equipment' | 'equipmentId'>>; suggestion: Suggestion | null } {
+): { previous: Array<Pick<HistorySet, 'weightKg' | 'reps' | 'durationSeconds' | 'rir' | 'rirUnknown' | 'equipment' | 'equipmentId'>>; suggestion: Suggestion | null } {
   const newestFirst = [...sessions].sort((a, b) => Date.parse(b.completedAt) - Date.parse(a.completedAt));
   for (const session of newestFirst) {
     const sets = session.sets.filter(
@@ -213,7 +233,7 @@ export function lastOnEquipment(
     const done = sets.filter(counts).sort((a, b) => a.setNumber - b.setNumber);
     if (done.length === 0) continue;
     return {
-      previous: done.map((s) => ({ weightKg: s.weightKg, reps: s.reps, rir: s.rir, rirUnknown: s.rirUnknown, equipment: s.equipment, equipmentId: s.equipmentId })),
+      previous: done.map((s) => ({ weightKg: s.weightKg, reps: s.reps, durationSeconds: s.durationSeconds ?? null, rir: s.rir, rirUnknown: s.rirUnknown, equipment: s.equipment, equipmentId: s.equipmentId })),
       suggestion: suggestProgression(sets),
     };
   }
@@ -226,7 +246,7 @@ export function lastOnEquipment(
  */
 export function lastSetsByExercise(sessions: readonly HistorySession[]) {
   const newestFirst = [...sessions].sort((a, b) => Date.parse(b.completedAt) - Date.parse(a.completedAt));
-  const result = new Map<string, Array<{ weightKg: number | null; reps: number | null; rir: number | null }>>();
+  const result = new Map<string, Array<{ weightKg: number | null; reps: number | null; durationSeconds: number | null; rir: number | null }>>();
   for (const session of newestFirst) {
     const inSession = new Map<string, HistorySet[]>();
     for (const set of session.sets.filter(counts)) {
@@ -237,7 +257,7 @@ export function lastSetsByExercise(sessions: readonly HistorySession[]) {
       if (result.has(key)) continue;
       result.set(
         key,
-        sets.sort((a, b) => a.setNumber - b.setNumber).map((s) => ({ weightKg: s.weightKg, reps: s.reps, rir: s.rir })),
+        sets.sort((a, b) => a.setNumber - b.setNumber).map((s) => ({ weightKg: s.weightKg, reps: s.reps, durationSeconds: s.durationSeconds ?? null, rir: s.rir })),
       );
     }
   }

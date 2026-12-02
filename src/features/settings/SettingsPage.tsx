@@ -146,6 +146,17 @@ export function SettingsPage() {
         </form>
 
         <Link
+          to="/cviky"
+          className="flex min-h-14 items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-900 px-3 active:bg-zinc-800"
+        >
+          <span className="flex-1">
+            <span className="block font-semibold">Cviky</span>
+            <span className="block text-xs text-zinc-400">Katalog, vlastní cviky, stroje k cvikům</span>
+          </span>
+          <ChevronRight aria-hidden className="size-5 text-zinc-600" />
+        </Link>
+
+        <Link
           to="/stroje"
           className="flex min-h-14 items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-900 px-3 active:bg-zinc-800"
         >

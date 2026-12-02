@@ -1,4 +1,4 @@
-import type { PlanDay } from '../plans/types';
+import type { PlanDay, TrackingType } from '../plans/types';
 import type { Suggestion } from '../progress/stats';
 import type {
   CatalogExercise,
@@ -38,6 +38,9 @@ function lastEquipment(previous: PreviousSet[]): { equipment: string | null; equ
 /** Counts towards the prescribed sets: neither a warm-up nor a drop. */
 export const isWorkingSet = (s: DraftSet) => !s.warmup && s.dropSet !== true;
 
+/** Target range for an exercise swapped in for one tracked differently: seconds and repetitions do not convert. */
+const defaultRange = (trackingType: TrackingType) => (trackingType === 'duration' ? { repsMin: 30, repsMax: 60 } : { repsMin: 8, repsMax: 12 });
+
 const isAssisted = (previous: PreviousSet[]) => previous.some((p) => p.weightKg !== null && p.weightKg < 0);
 
 /** Decided before the workout starts, e.g. sore legs: leave an exercise out or do another one instead. */
@@ -69,7 +72,9 @@ export function createDraft(input: {
       const performed =
         adjustment?.kind === 'replace' && adjustment.exercise.id !== e.exerciseId
           ? adjustment.exercise
-          : { id: e.exerciseId, name: e.name, primaryMuscle: e.primaryMuscle, weightConvention: e.weightConvention };
+          : { id: e.exerciseId, name: e.name, primaryMuscle: e.primaryMuscle, weightConvention: e.weightConvention, trackingType: e.trackingType };
+      const trackingType = performed.trackingType ?? 'reps';
+      const range = trackingType === (e.trackingType ?? 'reps') ? { repsMin: e.repsMin, repsMax: e.repsMax } : defaultRange(trackingType);
       const previous = input.previous.get(performed.id) ?? [];
       return {
         key: input.newId(),
@@ -77,10 +82,10 @@ export function createDraft(input: {
         name: performed.name,
         primaryMuscle: performed.primaryMuscle,
         weightConvention: performed.weightConvention,
+        trackingType,
         target: {
           sets: e.sets,
-          repsMin: e.repsMin,
-          repsMax: e.repsMax,
+          ...range,
           rirMin: e.rirMin,
           rirMax: e.rirMax,
           restSeconds: e.restSeconds,
@@ -112,14 +117,25 @@ export function previousFor(exercise: DraftExercise, setId: string): PreviousSet
 }
 
 /** Values a set would be completed with: typed values, otherwise the previous ones. */
-function resolved(exercise: DraftExercise, set: DraftSet): Pick<DraftSet, 'weightKg' | 'reps'> {
+function resolved(exercise: DraftExercise, set: DraftSet): Required<Pick<DraftSet, 'weightKg' | 'reps' | 'durationSeconds'>> {
   const previous = previousFor(exercise, set.id);
-  return { weightKg: set.weightKg ?? previous?.weightKg ?? null, reps: set.reps ?? previous?.reps ?? null };
+  return {
+    weightKg: set.weightKg ?? previous?.weightKg ?? null,
+    reps: set.reps ?? previous?.reps ?? null,
+    durationSeconds: set.durationSeconds ?? previous?.durationSeconds ?? null,
+  };
 }
 
-/** A set needs reps, and a weight unless it is bodyweight work (added load of zero). */
+export const isTimed = (exercise: Pick<DraftExercise, 'trackingType'>) => exercise.trackingType === 'duration';
+
+/**
+ * A set needs reps, and a weight unless it is bodyweight work (added load of zero).
+ * Assistance has to be stated, zero included: it is what the set is compared by.
+ */
 export function canComplete(exercise: DraftExercise, set: DraftSet): boolean {
   const values = resolved(exercise, set);
+  // A hold needs its seconds; a load is optional whatever the convention.
+  if (isTimed(exercise)) return values.durationSeconds !== null && values.durationSeconds > 0;
   return values.reps !== null && (values.weightKg !== null || exercise.weightConvention === 'added_load');
 }
 
@@ -127,7 +143,7 @@ export function updateSet(
   draft: DraftSession,
   exerciseKey: string,
   setId: string,
-  patch: Partial<Pick<DraftSet, 'weightKg' | 'reps' | 'rir' | 'rirUnknown'>>,
+  patch: Partial<Pick<DraftSet, 'weightKg' | 'reps' | 'durationSeconds' | 'rir' | 'rirUnknown'>>,
 ): DraftSession {
   return mapExercise(draft, exerciseKey, (e) => ({
     ...e,
@@ -156,7 +172,11 @@ export function toggleSetCompleted(draft: DraftSession, exerciseKey: string, set
   const weightKg = values.weightKg ?? 0;
   const next = mapExercise(draft, exerciseKey, (e) => ({
     ...e,
-    sets: e.sets.map((s) => (s.id === setId ? { ...s, weightKg, reps: values.reps, completed: true } : s)),
+    sets: e.sets.map((s) =>
+      s.id === setId
+        ? { ...s, weightKg, reps: isTimed(e) ? null : values.reps, durationSeconds: isTimed(e) ? values.durationSeconds : null, completed: true }
+        : s,
+    ),
   }));
   // No rest before a drop: the next row is done straight away.
   const following = exercise.sets[exercise.sets.findIndex((s) => s.id === setId) + 1];
@@ -311,6 +331,8 @@ export function substituteExercise(
       name: replacement.name,
       primaryMuscle: replacement.primaryMuscle,
       weightConvention: replacement.weightConvention,
+      trackingType: replacement.trackingType ?? 'reps',
+      target: (replacement.trackingType ?? 'reps') === (e.trackingType ?? 'reps') ? e.target : { ...e.target, ...defaultRange(replacement.trackingType ?? 'reps') },
       substitutedFrom: replacement.id === original ? null : original,
       assisted: replacement.weightConvention === 'added_load' && isAssisted(previous),
       skipped: false,
@@ -373,7 +395,9 @@ export function toSessionPayload(draft: DraftSession, completedAt: string | null
           exercise_position: exerciseIndex + 1,
           set_number: setIndex + 1,
           weight_kg: weight,
-          reps: s.reps,
+          reps: isTimed(e) ? null : s.reps,
+          tracking_type: e.trackingType ?? 'reps',
+          duration_seconds: isTimed(e) ? (s.durationSeconds ?? null) : null,
           rir: s.rir,
           rir_unknown: s.rirUnknown === true && s.rir === null,
           equipment: e.equipment ?? null,
@@ -383,6 +407,7 @@ export function toSessionPayload(draft: DraftSession, completedAt: string | null
           warmup: s.warmup,
           target_snapshot: {
             sets: e.target.sets,
+            tracking_type: e.trackingType ?? 'reps',
             reps_min: e.target.repsMin,
             reps_max: e.target.repsMax,
             rir_min: e.target.rirMin,

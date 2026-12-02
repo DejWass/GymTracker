@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '../../lib/database.types';
-import type { Plan, PlanRepository, SessionSummary, WeightConvention } from './types';
+import type { Plan, PlanRepository, SessionSummary, TrackingType, WeightConvention } from './types';
 
 const byPosition = (a: { position: number }, b: { position: number }) => a.position - b.position;
 
@@ -15,7 +15,7 @@ export function createSupabasePlanRepository(client: SupabaseClient<Database>): 
              id, label, position,
              workout_plan_exercises (
                id, position, sets, reps_min, reps_max, rir_min, rir_max, rest_seconds, superset_key,
-               exercises ( id, name, primary_muscle, weight_convention )
+               exercises ( id, name, primary_muscle, weight_convention, tracking_type )
              )
            )`,
         )
@@ -39,6 +39,7 @@ export function createSupabasePlanRepository(client: SupabaseClient<Database>): 
             name: row.exercises.name,
             primaryMuscle: row.exercises.primary_muscle,
             weightConvention: row.exercises.weight_convention as WeightConvention,
+            trackingType: row.exercises.tracking_type as TrackingType,
             position: row.position,
             sets: row.sets,
             repsMin: row.reps_min,
