@@ -2,6 +2,24 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+:root {
+  /* Where a screen's content starts. */
+  --screen-top: max(1rem, env(safe-area-inset-top));
+}
+
+/*
+ * An app added to the home screen on iOS blurs roughly the top 40 points of the page, right under
+ * the status bar, whether or not the page draws beneath it. Nothing readable goes there.
+ * `-webkit-touch-callout` singles out iOS; other installed apps keep the small gap.
+ */
+@media (display-mode: standalone) {
+  @supports (-webkit-touch-callout: none) {
+    :root {
+      --screen-top: calc(env(safe-area-inset-top) + 2.75rem);
+    }
+  }
+}
+
 html {
   color-scheme: dark;
   -webkit-text-size-adjust: 100%;
