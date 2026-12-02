@@ -1,4 +1,4 @@
-# Full Body Club (gym-tracker)
+# GymTracker
 
 Instalovatelná webová aplikace (PWA) na zápis tréninků pro uzavřenou skupinu. České rozhraní,
 plán A/B/C, zápis i bez připojení, historie, progres a soukromé skupiny na pozvánku.

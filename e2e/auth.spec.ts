@@ -8,7 +8,7 @@ test('sign up, see the seeded plan, sign out and sign back in', async ({ page })
   const email = unique();
 
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Full Body Club' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'GymTracker' })).toBeVisible();
   await page.getByRole('link', { name: 'Zaregistruj se' }).click();
 
   await page.getByLabel('Jméno').fill('Tester');

@@ -32,7 +32,7 @@ export function SignInPage() {
         <span className="flex size-12 items-center justify-center rounded-2xl bg-emerald-500/15">
           <Dumbbell aria-hidden className="size-7 text-emerald-400" />
         </span>
-        <h1 className="pt-3 text-3xl font-bold">Full Body Club</h1>
+        <h1 className="pt-3 text-3xl font-bold">GymTracker</h1>
         <p className="text-sm text-zinc-400">Zápis tréninků pro naši partu.</p>
       </div>
       <form onSubmit={submit} className="space-y-4" noValidate>

@@ -88,7 +88,7 @@ export function DashboardPage() {
     <Screen nav>
       <header className="flex items-center gap-1.5 pb-2 text-zinc-400">
         <Dumbbell aria-hidden className="size-4 text-emerald-400" />
-        <h1 className="text-sm font-semibold">Full Body Club</h1>
+        <h1 className="text-sm font-semibold">GymTracker</h1>
         <p className="ml-auto text-sm first-letter:uppercase">{dateFormat.format(new Date())}</p>
       </header>
 

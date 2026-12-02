@@ -6,7 +6,7 @@ test.use({ baseURL: 'http://127.0.0.1:4173' });
 test('installable, and starts offline after the first visit', async ({ page, context, request }) => {
   // Manifest and icons the home-screen install needs.
   const manifest = await (await request.get('/manifest.webmanifest')).json();
-  expect(manifest).toMatchObject({ name: 'Full Body Club', display: 'standalone', start_url: './', scope: './', lang: 'cs' });
+  expect(manifest).toMatchObject({ name: 'GymTracker', display: 'standalone', start_url: './', scope: './', lang: 'cs' });
   expect(manifest.icons.map((i: { sizes: string; purpose?: string }) => `${i.sizes}${i.purpose ? ` ${i.purpose}` : ''}`)).toEqual([
     '192x192',
     '512x512',
@@ -47,7 +47,7 @@ test('installable, and starts offline after the first visit', async ({ page, con
   // Cold start without a connection: the shell loads from the cache, data from the phone.
   await context.setOffline(true);
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Full Body Club' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'GymTracker' })).toBeVisible();
   await expect(page.getByTestId('next-day')).toHaveText('Trénink A');
 
   // A whole workout offline, across another reload.

@@ -18,6 +18,7 @@ class LocalDb extends Dexie {
   cache!: Table<CacheRow, [string, string]>;
 
   constructor() {
+    // The storage keeps its original name: renaming it would leave everybody's phone data behind.
     super('full-body-club');
     this.version(1).stores({
       drafts: 'userId',

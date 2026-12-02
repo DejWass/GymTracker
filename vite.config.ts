@@ -14,8 +14,8 @@ export default defineConfig({
       registerType: 'prompt',
       includeAssets: ['favicon.png', 'apple-touch-icon.png'],
       manifest: {
-        name: 'Full Body Club',
-        short_name: 'FB Club',
+        name: 'GymTracker',
+        short_name: 'GymTracker',
         description: 'Zápis tréninků pro uzavřenou skupinu.',
         lang: 'cs',
         // Relative, so they resolve to wherever the app is hosted.

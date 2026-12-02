@@ -38,7 +38,7 @@ export function HistoryPage() {
       const data = await fetchExport(userId);
       const link = document.createElement('a');
       link.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
-      link.download = `full-body-club-${new Date().toISOString().slice(0, 10)}.json`;
+      link.download = `gymtracker-${new Date().toISOString().slice(0, 10)}.json`;
       link.click();
       URL.revokeObjectURL(link.href);
     } catch (error) {
