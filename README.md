@@ -59,7 +59,7 @@ Příklad řádku: `Hack squat u zrcadla;Hammer Strength;;Hack Squat|leg_press`
 ```bash
 npm run db:equipment-sql -- docs/import/stroje.csv               # jen vypíše SQL ke kontrole
 npm run db:equipment-sql -- docs/import/stroje.csv --migration   # zapíše migraci do supabase/migrations
-npx supabase migration up                                        # lokálně; na ostrou databázi `db push`
+npx supabase migration up                                        # lokálně; na ostrou databázi `db push --remote`
 ```
 
 Skript tabulku nejdřív zkontroluje a chyby vypíše po řádcích. Vygenerované SQL jde pustit opakovaně:
@@ -81,7 +81,7 @@ Nic z toho neproběhne samo. Do produkce se nasazuje jen vědomě.
    ```bash
    npx supabase login
    npx supabase link --project-ref <ref projektu>
-   npx supabase db push
+   npx supabase db push --remote
    ```
 3. V dashboardu, Authentication:
    - **vypni „Confirm email"**. Vestavěné odesílání e-mailů doručuje jen členům týmu projektu
