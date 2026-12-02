@@ -1,3 +1,4 @@
+import { ChevronLeft } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router';
 import { parseDecimal } from '../../lib/numbers';
@@ -17,7 +18,7 @@ import { syncEngine } from '../sync/sync';
 import { finishWorkout } from './finish-workout';
 import { sessionRepository } from './session-repository';
 import { loadPrevious } from './start-workout';
-import type { CatalogExercise, DraftSession } from './types';
+import type { CatalogExercise, DraftExercise, DraftSession } from './types';
 
 export function WorkoutPage() {
   const userId = useUserId();
@@ -52,6 +53,15 @@ const weekday = new Intl.DateTimeFormat('cs-CZ', { weekday: 'long' });
 
 type Panel = 'none' | 'confirmFinish' | 'confirmDiscard';
 
+const hasOpenSets = (e: DraftExercise) => !e.skipped && !e.closed && e.sets.some((s) => !s.completed);
+
+/** The next exercise with work left, looking past `afterKey` first and then from the top. */
+function nextWithOpenSets(exercises: readonly DraftExercise[], afterKey: string | null): DraftExercise | null {
+  const at = exercises.findIndex((e) => e.key === afterKey);
+  const order = [...exercises.slice(at + 1), ...exercises.slice(0, Math.max(at, 0))];
+  return order.find(hasOpenSets) ?? null;
+}
+
 function Workout({ initial }: { initial: DraftSession }) {
   const navigate = useNavigate();
   const [draft, setDraft] = useState(initial);
@@ -62,6 +72,8 @@ function Workout({ initial }: { initial: DraftSession }) {
   const [substituting, setSubstituting] = useState<string | null>(null);
   const [catalog, setCatalog] = useState<{ items: CatalogExercise[] | null; failed: boolean }>({ items: null, failed: false });
   const closed = useRef(false);
+  // Which exercise is unfolded. Only a matter of display: nothing about it is stored.
+  const [openKey, setOpenKey] = useState<string | null>(() => nextWithOpenSets(initial.exercises, null)?.key ?? null);
 
   // Every change goes to the phone at once, in the same tick as the tap, not after the next render:
   // the app can be closed a moment later and the set must already be on its way to storage.
@@ -103,6 +115,26 @@ function Workout({ initial }: { initial: DraftSession }) {
     requestAnimationFrame(() => {
       document.getElementById(`exercise-${exerciseKey}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
+  }
+
+  function open(exerciseKey: string | null) {
+    setOpenKey(exerciseKey);
+    if (exerciseKey) scrollToExercise(exerciseKey);
+  }
+
+  /** In a superset the sets alternate, so ticking one off moves on to the partner exercise. */
+  function afterSetToggled(block: readonly DraftExercise[], exerciseKey: string, setId: string) {
+    if (block.length < 2) return;
+    const exercise = latest.current.exercises.find((e) => e.key === exerciseKey);
+    const index = exercise?.sets.findIndex((s) => s.id === setId) ?? -1;
+    const set = exercise?.sets[index];
+    if (!exercise || !set?.completed) return;
+    // A drop follows straight away on the same exercise.
+    const following = exercise.sets[index + 1];
+    if (following?.dropSet === true && !following.completed) return;
+    const keys = new Set(block.map((e) => e.key));
+    const partner = nextWithOpenSets(latest.current.exercises.filter((e) => keys.has(e.key)), exerciseKey);
+    if (partner && partner.key !== exerciseKey) setOpenKey(partner.key);
   }
 
   function openSubstitution(exerciseKey: string) {
@@ -161,17 +193,30 @@ function Workout({ initial }: { initial: DraftSession }) {
 
   return (
     <Screen>
-      <header className="flex items-center justify-between pb-3">
-        <div>
-          <p className="text-sm text-zinc-400 first-letter:uppercase">{weekday.format(new Date(draft.startedAt))}</p>
-          <h1 className="text-2xl font-bold">Trénink {draft.dayLabel}</h1>
-          <p className="text-sm text-zinc-400" data-testid="progress" data-saved={saved && !storageError}>
+      <header className="pb-3">
+        <div className="flex items-center justify-between">
+          <button type="button" onClick={() => navigate('/')} className="-ml-2 flex min-h-11 items-center gap-0.5 pr-2 text-sm text-zinc-300">
+            <ChevronLeft aria-hidden className="size-5" />
+            Přehled
+          </button>
+          <p className="text-sm text-zinc-400 tabular-nums" data-testid="progress" data-saved={saved && !storageError}>
             Hotovo {done} z {done + remaining} sérií
           </p>
         </div>
-        <button type="button" onClick={() => navigate('/')} className="min-h-12 px-2 text-sm text-zinc-400 underline">
-          Přehled
-        </button>
+        <div className="flex items-baseline gap-2">
+          <h1 className="text-2xl font-bold">Trénink {draft.dayLabel}</h1>
+          <p className="text-sm text-zinc-400">{weekday.format(new Date(draft.startedAt))}</p>
+        </div>
+        <div
+          role="progressbar"
+          aria-label="Postup tréninku"
+          aria-valuemin={0}
+          aria-valuemax={done + remaining}
+          aria-valuenow={done}
+          className="mt-2 h-1.5 overflow-hidden rounded-full bg-zinc-800"
+        >
+          <div className="h-full rounded-full bg-emerald-500 transition-[width] duration-300" style={{ width: `${done + remaining === 0 ? 0 : (done / (done + remaining)) * 100}%` }} />
+        </div>
       </header>
 
       {storageError && (
@@ -180,10 +225,81 @@ function Workout({ initial }: { initial: DraftSession }) {
         </div>
       )}
 
-      <div className="space-y-3 pb-56">
-        <div className="flex items-center gap-3 rounded-2xl bg-zinc-900 px-3 py-2">
+      <div className="space-y-1.5 pb-44">
+        {blocks.map((block, blockIndex) => {
+          const cards = block.map((exercise, index) => (
+          <ExerciseCard
+            key={exercise.key}
+            exercise={exercise}
+            open={openKey === exercise.key}
+            onToggle={() => open(openKey === exercise.key ? null : exercise.key)}
+            nextName={nextWithOpenSets(draft.exercises, exercise.key)?.name ?? null}
+            onNext={() => open(nextWithOpenSets(latest.current.exercises, exercise.key)?.key ?? null)}
+            pairedWithNext={block.length > 1 && index < block.length - 1}
+            canPostpone={canPostpone(draft, exercise.key)}
+            canMoveUp={blockIndex > 0}
+            canMoveDown={blockIndex < blocks.length - 1}
+            substitution={substituting === exercise.key ? { catalog: catalog.items, failed: catalog.failed } : null}
+            actions={{
+              updateSet: (setId, patch) => change((d) => updateSet(d, exercise.key, setId, patch)),
+              toggleSet: (setId) => {
+                change((d) => toggleSetCompleted(d, exercise.key, setId, Date.now()));
+                afterSetToggled(block, exercise.key, setId);
+              },
+              addSet: (warmup) => change((d) => addSet(d, exercise.key, crypto.randomUUID(), warmup)),
+              removeLastSet: () =>
+                change((d) => {
+                  const last = d.exercises.find((e) => e.key === exercise.key)?.sets.findLast((s) => !s.warmup);
+                  return last ? removeSet(d, exercise.key, last.id) : d;
+                }),
+              removeWarmup: () =>
+                change((d) => {
+                  const warmup = d.exercises.find((e) => e.key === exercise.key)?.sets.findLast((s) => s.warmup);
+                  return warmup ? removeSet(d, exercise.key, warmup.id) : d;
+                }),
+              toggleSkipped: () => {
+                change((d) => toggleSkipped(d, exercise.key));
+                const now = latest.current.exercises.find((e) => e.key === exercise.key);
+                // Skipped: fold it and move on. Brought back: unfold it.
+                open(now?.skipped ? (nextWithOpenSets(latest.current.exercises, exercise.key)?.key ?? null) : exercise.key);
+              },
+              postpone: () => change((d) => postponeExercise(d, exercise.key)),
+              setAssisted: (assisted) => change((d) => setAssisted(d, exercise.key, assisted)),
+              setEquipment: (equipment) => change((d) => setEquipment(d, exercise.key, equipment)),
+              move: (direction) => {
+                change((d) => moveExercise(d, exercise.key, direction));
+                scrollToExercise(exercise.key);
+              },
+              finish: () => {
+                change((d) => finishExercise(d, exercise.key));
+                const all = latest.current.exercises;
+                const next = all.slice(all.findIndex((e) => e.key === exercise.key) + 1).find((e) => !e.closed && !e.skipped);
+                open(next?.key ?? null);
+              },
+              reopen: () => {
+                change((d) => reopenExercise(d, exercise.key));
+                open(exercise.key);
+              },
+              addDropSet: () => change((d) => addDropSet(d, exercise.key, crypto.randomUUID())),
+              toggleDropSet: (setId) => change((d) => toggleDropSet(d, exercise.key, setId)),
+              openSubstitution: () => openSubstitution(exercise.key),
+              substitute: (exerciseId) => void substitute(exercise.key, exerciseId),
+            }}
+          />
+          ));
+          return block.length === 1 ? (
+            cards
+          ) : (
+            <div key={block[0]!.key} role="group" aria-label="Superset" className="space-y-1.5 rounded-2xl border border-sky-500/40 bg-sky-500/5 p-1.5">
+              <p className="px-1.5 text-xs font-semibold text-sky-300">Superset · střídej bez pauzy</p>
+              {cards}
+            </div>
+          );
+        })}
+
+        <div className="flex items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-900 py-1.5 pr-1.5 pl-3">
           <p className="flex-1 text-sm text-zinc-300">
-            Tělesná váha v kg <span className="text-zinc-500">(nepovinné, pro odhad síly u shybů)</span>
+            Tělesná váha v kg <span className="text-zinc-400">(nepovinné, pro odhad síly u shybů)</span>
           </p>
           <div className="w-24">
             <NumberInput
@@ -199,80 +315,17 @@ function Workout({ initial }: { initial: DraftSession }) {
           </div>
         </div>
 
-        {blocks.map((block, blockIndex) => {
-          const cards = block.map((exercise, index) => (
-          <ExerciseCard
-            key={exercise.key}
-            exercise={exercise}
-            pairedWithNext={block.length > 1 && index < block.length - 1}
-            canPostpone={canPostpone(draft, exercise.key)}
-            canMoveUp={blockIndex > 0}
-            canMoveDown={blockIndex < blocks.length - 1}
-            substitution={substituting === exercise.key ? { catalog: catalog.items, failed: catalog.failed } : null}
-            actions={{
-              updateSet: (setId, patch) => change((d) => updateSet(d, exercise.key, setId, patch)),
-              toggleSet: (setId) => change((d) => toggleSetCompleted(d, exercise.key, setId, Date.now())),
-              addSet: (warmup) => change((d) => addSet(d, exercise.key, crypto.randomUUID(), warmup)),
-              removeLastSet: () =>
-                change((d) => {
-                  const last = d.exercises.find((e) => e.key === exercise.key)?.sets.findLast((s) => !s.warmup);
-                  return last ? removeSet(d, exercise.key, last.id) : d;
-                }),
-              removeWarmup: () =>
-                change((d) => {
-                  const warmup = d.exercises.find((e) => e.key === exercise.key)?.sets.findLast((s) => s.warmup);
-                  return warmup ? removeSet(d, exercise.key, warmup.id) : d;
-                }),
-              toggleSkipped: () => change((d) => toggleSkipped(d, exercise.key)),
-              postpone: () => change((d) => postponeExercise(d, exercise.key)),
-              setAssisted: (assisted) => change((d) => setAssisted(d, exercise.key, assisted)),
-              setEquipment: (equipment) => change((d) => setEquipment(d, exercise.key, equipment)),
-              move: (direction) => {
-                change((d) => moveExercise(d, exercise.key, direction));
-                scrollToExercise(exercise.key);
-              },
-              finish: () => {
-                change((d) => finishExercise(d, exercise.key));
-                const all = latest.current.exercises;
-                const next = all.slice(all.findIndex((e) => e.key === exercise.key) + 1).find((e) => !e.closed && !e.skipped);
-                if (next) scrollToExercise(next.key);
-              },
-              reopen: () => change((d) => reopenExercise(d, exercise.key)),
-              addDropSet: () => change((d) => addDropSet(d, exercise.key, crypto.randomUUID())),
-              toggleDropSet: (setId) => change((d) => toggleDropSet(d, exercise.key, setId)),
-              openSubstitution: () => openSubstitution(exercise.key),
-              substitute: (exerciseId) => void substitute(exercise.key, exerciseId),
-            }}
-          />
-          ));
-          return block.length === 1 ? (
-            cards
-          ) : (
-            <div key={block[0]!.key} role="group" aria-label="Superset" className="space-y-2 rounded-3xl border border-sky-500/40 bg-sky-500/5 p-2">
-              <p className="px-1 text-xs font-semibold tracking-wide text-sky-300 uppercase">Superset · střídej bez pauzy</p>
-              {cards}
-            </div>
-          );
-        })}
-
         <button
           type="button"
           onClick={() => setPanel('confirmDiscard')}
-          className="min-h-12 w-full text-sm text-zinc-500 underline"
+          className="min-h-12 w-full text-sm text-zinc-400 underline"
         >
           Zahodit trénink
         </button>
       </div>
 
       <div className="fixed inset-x-0 bottom-0 border-t border-zinc-800 bg-zinc-950/95 backdrop-blur">
-        <div className="mx-auto w-full max-w-md space-y-2 px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-          {draft.timer && (
-            <RestTimerBar
-              timer={draft.timer}
-              onExtend={() => change((d) => extendTimer(d, 30, Date.now()))}
-              onClear={() => change(clearTimer)}
-            />
-          )}
+        <div className="mx-auto w-full max-w-md space-y-2 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
           <ErrorNote>{saveError}</ErrorNote>
 
           {panel === 'confirmFinish' && (
@@ -303,14 +356,34 @@ function Workout({ initial }: { initial: DraftSession }) {
             </div>
           )}
 
-          {panel === 'none' && (
-            <Button
-              disabled={saving || done === 0}
-              onClick={() => (remaining > 0 ? setPanel('confirmFinish') : void finish())}
-            >
-              {saving ? 'Ukládám…' : 'Dokončit trénink'}
-            </Button>
-          )}
+          <div className="flex items-center gap-2">
+            {draft.timer ? (
+              <RestTimerBar
+                timer={draft.timer}
+                onExtend={() => change((d) => extendTimer(d, 30, Date.now()))}
+                onClear={() => change(clearTimer)}
+              />
+            ) : (
+              <p className="flex-1 pl-1 text-sm text-zinc-400 tabular-nums">
+                {remaining === 0 ? 'Všechny série hotové' : `Zbývá ${remaining} sérií`}
+              </p>
+            )}
+            {panel === 'none' && (
+              <button
+                type="button"
+                aria-label="Dokončit trénink"
+                disabled={saving || done === 0}
+                onClick={() => (remaining > 0 ? setPanel('confirmFinish') : void finish())}
+                className={`min-h-12 shrink-0 rounded-xl px-4 text-base font-semibold disabled:border-zinc-800 disabled:text-zinc-600 ${
+                  remaining === 0 && done > 0
+                    ? 'bg-emerald-500 text-zinc-950 active:bg-emerald-400 disabled:bg-transparent'
+                    : 'border border-zinc-600 text-zinc-100 active:bg-zinc-800'
+                }`}
+              >
+                {saving ? 'Ukládám…' : 'Dokončit'}
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </Screen>

@@ -229,7 +229,7 @@ function GroupCard({ group, userId, busy, act }: { group: Group; userId: string;
         {confirm === 'none' ? (
           <button
             type="button"
-            className="min-h-11 w-full text-sm text-zinc-500 underline"
+            className="min-h-11 w-full text-sm text-zinc-400 underline"
             onClick={() => setConfirm(isOwner ? 'delete' : 'leave')}
           >
             {isOwner ? 'Smazat skupinu' : 'Opustit skupinu'}

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import pg from 'pg';
 
 // Requires the local Supabase stack (npm run db:start) and .env.local (npm run env:local).
@@ -32,6 +32,20 @@ async function serverState(email: string) {
   }
 }
 
+/** Unfolds an exercise: only one is open at a time. */
+async function open(card: Locator) {
+  const toggle = card.getByTestId('exercise-toggle');
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+}
+
+/** Less frequent actions live in the sheet behind the "..." button of the open exercise. */
+async function menuAction(card: Locator, name: string | RegExp) {
+  await open(card);
+  await card.getByRole('button', { name: /^Další akce/ }).click();
+  await card.getByRole('button', { name }).click();
+}
+
 async function logFirstPressSet(page: Page, weight: string) {
   const press = page.getByRole('region', { name: 'Low Incline Dumbbell Press' });
   await press.getByLabel('Váha, série 1').fill(weight);
@@ -57,9 +71,12 @@ test('log a workout, survive a reload, finish, and see previous values next time
   await expect(pressDone).toBeDisabled();
   await press.getByLabel('Váha, série 1').fill('22,5');
   await press.getByLabel('Opakování, série 1').fill('8');
-  await press.getByLabel('RIR, série 1').selectOption('2');
+  await press.getByRole('group', { name: 'RIR, série 1' }).getByRole('button', { name: '2' }).click();
   await pressDone.click();
-  await expect(pressDone).toHaveAttribute('aria-pressed', 'true');
+  // The finished set folds into a line and the next one takes its place.
+  await expect(press.getByTestId('set-row').first()).toHaveAttribute('data-completed', 'true');
+  await expect(press.getByTestId('set-row').first()).toContainText('22,5 kg × 8');
+  await expect(press.getByTestId('set-row').first()).toContainText('RIR 2');
   await expect(page.getByTestId('progress')).toHaveText('Hotovo 1 z 30 sérií');
   await expect(page.getByTestId('rest-left')).toHaveText(/^(3:00|2:5\d)$/);
 
@@ -68,8 +85,14 @@ test('log a workout, survive a reload, finish, and see previous values next time
   await expect(press.getByLabel('Opakování, série 2')).toHaveAttribute('aria-invalid', 'true');
   await press.getByLabel('Opakování, série 2').fill('');
   // "I do not know" is a value of its own, and the machine can be changed.
-  await press.getByLabel('RIR, série 2').selectOption('?');
+  const unknownRir = press.getByRole('group', { name: 'RIR, série 2' }).getByRole('button', { name: '?' });
+  await unknownRir.click();
+  // Steppers start from the prescribed range when there is nothing from last time.
+  await press.getByRole('button', { name: 'Přidat opakování (série 2)' }).click();
+  await expect(press.getByLabel('Opakování, série 2')).toHaveValue('6');
+  await press.getByLabel('Opakování, série 2').fill('');
   const row = page.getByRole('region', { name: 'Wide Grip Seated Cable Row' });
+  await open(row);
   await expect(row.getByLabel('Stroj')).toHaveValue('Kladka');
   await row.getByLabel('Stroj').selectOption('Hammer Strength');
 
@@ -77,8 +100,9 @@ test('log a workout, survive a reload, finish, and see previous values next time
   await expect(page.getByTestId('progress')).toHaveAttribute('data-saved', 'true');
   await page.reload();
   await expect(page.getByTestId('progress')).toHaveText('Hotovo 1 z 30 sérií');
-  await expect(press.getByLabel('Váha, série 1')).toHaveValue('22,5');
-  await expect(press.getByLabel('RIR, série 2')).toHaveValue('?');
+  await expect(press.getByTestId('set-row').first()).toContainText('22,5 kg × 8');
+  await expect(unknownRir).toHaveAttribute('aria-pressed', 'true');
+  await open(row);
   await expect(row.getByLabel('Stroj')).toHaveValue('Hammer Strength');
   await expect(page.getByTestId('rest-left')).toHaveText(/^2:[45]\d$/);
   await page.getByRole('button', { name: '+30 s' }).click();
@@ -88,33 +112,38 @@ test('log a workout, survive a reload, finish, and see previous values next time
 
   // Superset: no rest after the first exercise, rest after the second.
   const raise = page.getByRole('region', { name: 'Incline Lateral Raise' });
+  await open(raise);
   await raise.getByLabel('Váha, série 1').fill('8');
   await raise.getByLabel('Opakování, série 1').fill('15');
   await raise.getByRole('button', { name: 'Hotovo, série 1' }).click();
   await expect(page.getByRole('timer')).toHaveCount(0);
+  // Ticking off one half of a superset unfolds the other half.
   const fly = page.getByRole('region', { name: 'Chest Supported Rear Delt Fly' });
+  await expect(fly.getByTestId('exercise-toggle')).toHaveAttribute('aria-expanded', 'true');
   await fly.getByLabel('Váha, série 1').fill('6');
   await fly.getByLabel('Opakování, série 1').fill('15');
   await fly.getByRole('button', { name: 'Hotovo, série 1' }).click();
   await expect(page.getByTestId('rest-left')).toHaveText(/^(2:00|1:5\d)$/);
 
   // Skip, substitute, add and remove sets.
-  await page.getByRole('button', { name: 'Přeskočit cvik Hack Squat' }).click();
+  await menuAction(page.getByRole('region', { name: 'Hack Squat' }), 'Přeskočit cvik Hack Squat');
   await expect(page.getByTestId('progress')).toHaveText('Hotovo 3 z 27 sérií');
-  await page.getByRole('button', { name: 'Nahradit cvik Pull-Ups' }).click();
+  await menuAction(page.getByRole('region', { name: 'Pull-Ups' }), 'Nahradit cvik Pull-Ups');
   await page.getByLabel('Náhrada za Pull-Ups').selectOption({ label: 'Lat Pulldown' });
   await expect(page.getByRole('region', { name: 'Lat Pulldown' })).toContainText('náhrada');
   await expect(page.getByRole('region', { name: 'Pull-Ups' })).toHaveCount(0);
-  await press.getByRole('button', { name: 'Série', exact: true }).first().click();
-  await press.getByRole('button', { name: /Přidat zahřívací sérii/ }).click();
+  await open(press);
+  await press.getByRole('button', { name: 'Série', exact: true }).click();
+  await menuAction(press, /Přidat zahřívací sérii/);
   await expect(press.getByTestId('set-row')).toHaveCount(5);
   await expect(press.getByLabel('Váha, zahřívací série')).toBeVisible();
-  await press.getByRole('button', { name: /Odebrat poslední sérii/ }).click();
+  await menuAction(press, /Odebrat poslední sérii/);
   await expect(page.getByTestId('progress')).toHaveText('Hotovo 3 z 28 sérií');
   // A warm-up set can be removed again on its own.
-  await press.getByRole('button', { name: /Odebrat zahřívací sérii/ }).click();
+  await menuAction(press, /Odebrat zahřívací sérii/);
   await expect(press.getByTestId('set-row')).toHaveCount(3);
-  await expect(press.getByRole('button', { name: /Odebrat zahřívací sérii/ })).toBeDisabled();
+  // Items of the closed sheet are not rendered, so look them up by attribute.
+  await expect(press.locator('button[aria-label^="Odebrat zahřívací sérii"]')).toBeDisabled();
   await expect(press.getByTestId('exercise-progress')).toHaveText('1/3 sérií');
 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -131,8 +160,7 @@ test('log a workout, survive a reload, finish, and see previous values next time
   await expect(press).toContainText('Minulý trénink22,5 kg × 8');
   await expect(press.getByLabel('Váha, série 1')).toHaveAttribute('placeholder', '22,5');
   await press.getByRole('button', { name: 'Hotovo, série 1' }).click();
-  await expect(press.getByLabel('Váha, série 1')).toHaveValue('22,5');
-  await expect(press.getByLabel('Opakování, série 1')).toHaveValue('8');
+  await expect(press.getByTestId('set-row').first()).toContainText('22,5 kg × 8');
   // Skipped exercise left no previous values behind.
   await expect(page.getByRole('region', { name: 'Hack Squat' })).not.toContainText('Minulý trénink');
 
@@ -256,14 +284,14 @@ test('leave out a body area before the start and postpone an exercise during the
   const cards = page.getByRole('region');
   await logFirstPressSet(page, '20');
   await expect(cards.first()).toHaveAttribute('aria-label', 'Low Incline Dumbbell Press');
-  await page.getByRole('button', { name: 'Odložit cvik Low Incline Dumbbell Press na později' }).click();
+  await menuAction(cards.first(), 'Odložit cvik Low Incline Dumbbell Press na později');
   await expect(cards.first()).toHaveAttribute('aria-label', 'Cable Crunch');
   await expect(cards.last()).toHaveAttribute('aria-label', 'Low Incline Dumbbell Press');
-  await expect(page.getByRole('button', { name: 'Odložit cvik Low Incline Dumbbell Press na později' })).toBeDisabled();
-  await expect(cards.last().getByLabel('Váha, série 1')).toHaveValue('20');
+  await expect(page.locator('button[aria-label="Odložit cvik Low Incline Dumbbell Press na později"]')).toBeDisabled();
+  await expect(cards.last().getByTestId('set-row').first()).toContainText('20 kg × 8');
 
   // A superset moves as a pair.
-  await page.getByRole('button', { name: 'Odložit cvik Incline Lateral Raise na později' }).click();
+  await menuAction(page.getByRole('region', { name: 'Incline Lateral Raise' }), 'Odložit cvik Incline Lateral Raise na později');
   await expect(cards.nth(8)).toHaveAttribute('aria-label', 'Incline Lateral Raise');
   await expect(cards.last()).toHaveAttribute('aria-label', 'Chest Supported Rear Delt Fly');
 
@@ -284,17 +312,19 @@ test('reorder exercises, log a drop set and end an exercise early', async ({ pag
   // The two shoulder exercises sit in one framed superset and move together.
   const superset = page.getByRole('group', { name: 'Superset' });
   await expect(superset.locator('section')).toHaveCount(2);
-  await superset.getByRole('button', { name: 'Posunout cvik Incline Lateral Raise nahoru' }).click();
+  await menuAction(superset.getByRole('region', { name: 'Incline Lateral Raise' }), 'Posunout cvik Incline Lateral Raise nahoru');
   await expect(cards.nth(4)).toHaveAttribute('aria-label', 'Incline Lateral Raise');
   await expect(cards.nth(5)).toHaveAttribute('aria-label', 'Chest Supported Rear Delt Fly');
   await expect(cards.nth(6)).toHaveAttribute('aria-label', 'Wide Grip Seated Cable Row');
 
   const press = page.getByRole('region', { name: 'Low Incline Dumbbell Press' });
-  await expect(press.getByRole('button', { name: /Posunout cvik .* nahoru/ })).toBeDisabled();
-  await press.getByRole('button', { name: 'Posunout cvik Low Incline Dumbbell Press dolů' }).click();
+  await open(press);
+  await expect(press.locator('button[aria-label$="nahoru"]')).toBeDisabled();
+  await menuAction(press, 'Posunout cvik Low Incline Dumbbell Press dolů');
   await expect(cards.first()).toHaveAttribute('aria-label', 'Hack Squat');
 
   // Set 2 becomes a drop of set 1: no rest in between, rest after the drop.
+  await press.getByTestId('set-row').nth(1).click();
   await press.getByRole('button', { name: 'Shazovačka, série 2' }).click();
   await expect(press.getByTestId('exercise-progress')).toHaveText('0/2 sérií');
   await logFirstPressSet(page, '20');

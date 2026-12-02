@@ -1,11 +1,11 @@
-import { Ban, ChevronRight, Dumbbell, Play } from 'lucide-react';
+import { ChevronRight, Dumbbell, Play, SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useAsync } from '../../lib/use-async';
 import { Button, ErrorNote } from '../../ui/controls';
 import { Screen } from '../../ui/Screen';
 import { useUserId } from '../auth/auth-context';
-import { conventionLabel, muscleLabel, restLabel, targetLabel, workingSets } from '../plans/format';
+import { workingSets } from '../plans/format';
 import { planRepository } from '../plans/repository';
 import type { PlanDay } from '../plans/types';
 import { draftStore } from '../workout/draft-store';
@@ -73,9 +73,10 @@ export function DashboardPage() {
 
   return (
     <Screen nav>
-      <header className="flex items-center gap-2 pb-3">
-        <Dumbbell aria-hidden className="size-6 text-emerald-400" />
-        <h1 className="text-xl font-bold">Full Body Club</h1>
+      <header className="flex items-center gap-1.5 pb-2 text-zinc-400">
+        <Dumbbell aria-hidden className="size-4 text-emerald-400" />
+        <h1 className="text-sm font-semibold">Full Body Club</h1>
+        <p className="ml-auto text-sm first-letter:uppercase">{dateFormat.format(new Date())}</p>
       </header>
 
       <SyncStatus userId={userId} />
@@ -105,70 +106,83 @@ export function DashboardPage() {
           const { plan, last, lastSets } = data.data;
           const next = nextDayLabel(plan.days.map((d) => d.label), last?.dayLabel ?? null);
           const shown = plan.days.find((d) => d.label === (chosenLabel ?? next)) ?? plan.days[0];
+          const resuming = draft.status === 'ready' && !!draft.data;
 
           return (
             <>
-              <section aria-labelledby="next-heading" className="rounded-2xl border border-zinc-800 bg-zinc-900 p-4">
-                <p id="next-heading" className="text-sm text-zinc-400">
-                  Další trénink
+              <section aria-labelledby="next-heading" className="pb-3">
+                <p id="next-heading" className="text-xs text-zinc-400">
+                  Další v pořadí
                 </p>
-                <p className="text-3xl font-bold" data-testid="next-day">
+                <p className="text-3xl leading-tight font-bold" data-testid="next-day">
                   Trénink {next}
                 </p>
-                <p className="mt-1 text-sm text-zinc-400">
+                <p className="text-sm text-zinc-400">
                   {last?.completedAt
                     ? `Naposledy: trénink ${last.dayLabel}, ${dateFormat.format(new Date(last.completedAt))}`
                     : 'Zatím žádný dokončený trénink.'}
                 </p>
               </section>
 
-              <nav aria-label="Dny plánu" className="mt-4 grid grid-cols-3 gap-2">
+              <nav aria-label="Dny plánu" className="grid grid-cols-3 gap-1 rounded-xl bg-zinc-900 p-1">
                 {plan.days.map((day) => (
                   <button
                     key={day.id}
                     type="button"
                     aria-pressed={day.id === shown?.id}
                     onClick={() => showDay(day.label)}
-                    className="min-h-12 rounded-xl border border-zinc-700 text-base font-semibold aria-pressed:border-emerald-400 aria-pressed:bg-emerald-500/15 aria-pressed:text-emerald-300"
+                    className="min-h-11 rounded-lg text-base font-semibold text-zinc-400 aria-pressed:bg-zinc-700 aria-pressed:text-zinc-50"
                   >
                     {day.label}
-                    <span className="ml-1 text-xs font-normal text-zinc-400">{workingSets(day)} sérií</span>
+                    <span className="ml-1.5 text-xs font-normal text-zinc-400">{workingSets(day)} sérií</span>
                   </button>
                 ))}
               </nav>
 
-              <div className="mt-3 space-y-2">
-                <ErrorNote>{startError}</ErrorNote>
-                {draft.status === 'ready' && draft.data ? (
-                  <Button onClick={() => navigate('/trenink')} className="flex items-center justify-center gap-2">
-                    <ChevronRight aria-hidden className="size-5" />
-                    Pokračovat v tréninku {draft.data.dayLabel} ({completedSetCount(draft.data)} z{' '}
-                    {completedSetCount(draft.data) + remainingSetCount(draft.data)} sérií)
-                  </Button>
-                ) : (
-                  shown && (
-                    <>
-                      <Button variant="ghost" aria-expanded={optionsOpen} onClick={toggleOptions} className="flex items-center justify-center gap-2">
-                        <Ban aria-hidden className="size-4" />
-                        {optionsOpen ? 'Nic nevynechávat' : 'Dnes něco vynechat (bolest, únava)'}
-                      </Button>
-                      {optionsOpen && (
-                        <StartOptions key={shown.id} day={shown} catalog={catalog} onChange={setAdjustments} />
-                      )}
-                      <Button
-                        disabled={starting || draft.status !== 'ready'}
-                        onClick={() => void start(shown)}
-                        className="flex items-center justify-center gap-2"
-                      >
-                        <Play aria-hidden className="size-5" />
-                        {starting ? 'Připravuji…' : `Začít trénink ${shown.label}`}
-                      </Button>
-                    </>
-                  )
-                )}
-              </div>
+              {optionsOpen && shown && !resuming && (
+                <div className="mt-2">
+                  <StartOptions key={shown.id} day={shown} catalog={catalog} onChange={setAdjustments} />
+                </div>
+              )}
 
               {shown && <DayExercises day={shown} lastSets={lastSets} />}
+
+              {/* The start button sits above the tab bar, under the thumb, and never scrolls away. */}
+              <div className="h-20" />
+              <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom)+1px)] z-10 bg-zinc-950/95 backdrop-blur">
+                <div className="mx-auto w-full max-w-md space-y-2 px-4 py-2">
+                  <ErrorNote>{startError}</ErrorNote>
+                  {draft.status === 'ready' && draft.data ? (
+                    <Button onClick={() => navigate('/trenink')} className="flex min-h-14 items-center justify-center gap-2">
+                      Pokračovat v tréninku {draft.data.dayLabel} ({completedSetCount(draft.data)} z{' '}
+                      {completedSetCount(draft.data) + remainingSetCount(draft.data)} sérií)
+                      <ChevronRight aria-hidden className="size-5 shrink-0" />
+                    </Button>
+                  ) : (
+                    shown && (
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          aria-expanded={optionsOpen}
+                          aria-label={optionsOpen ? 'Nic nevynechávat' : 'Dnes něco vynechat (bolest, únava)'}
+                          onClick={toggleOptions}
+                          className="flex size-14 shrink-0 items-center justify-center rounded-xl border border-zinc-700 text-zinc-200 active:bg-zinc-800 aria-expanded:border-amber-400 aria-expanded:bg-amber-500/15 aria-expanded:text-amber-200"
+                        >
+                          <SlidersHorizontal aria-hidden className="size-5" />
+                        </button>
+                        <Button
+                          disabled={starting || draft.status !== 'ready'}
+                          onClick={() => void start(shown)}
+                          className="flex min-h-14 items-center justify-center gap-2"
+                        >
+                          <Play aria-hidden className="size-5" />
+                          {starting ? 'Připravuji…' : `Začít trénink ${shown.label}`}
+                        </Button>
+                      </div>
+                    )
+                  )}
+                </div>
+              </div>
             </>
           );
         })()}
@@ -178,27 +192,26 @@ export function DashboardPage() {
 
 function DayExercises({ day, lastSets }: { day: PlanDay; lastSets: ReturnType<typeof lastSetsByExercise> }) {
   return (
-    <section aria-label={`Cviky, trénink ${day.label}`} className="mt-3">
-      <ol className="divide-y divide-zinc-800 rounded-2xl border border-zinc-800 bg-zinc-900">
-        {day.exercises.map((exercise, index) => {
-          const pairedWithNext =
-            exercise.supersetKey !== null && day.exercises[index + 1]?.supersetKey === exercise.supersetKey;
+    <section aria-label={`Cviky, trénink ${day.label}`} className="mt-2">
+      <ol className="divide-y divide-zinc-800 rounded-xl border border-zinc-800 bg-zinc-900">
+        {day.exercises.map((exercise) => {
           const last = lastSets.get(`${exercise.exerciseId}|${exercise.weightConvention}`);
           return (
-            <li key={exercise.id} className="px-4 py-2.5">
-              <div className="flex items-baseline justify-between gap-3">
-                <p className="font-medium">{exercise.name}</p>
-                <p className="shrink-0 text-sm text-zinc-300 tabular-nums">{targetLabel(exercise)}</p>
+            <li key={exercise.id} className="flex min-h-11 items-center gap-3 py-1.5 pr-3 pl-2">
+              {/* The blue bar ties the exercises of one superset together. */}
+              <span aria-hidden className={`w-0.5 self-stretch rounded-full ${exercise.supersetKey !== null ? 'bg-sky-400' : ''}`} />
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-medium">{exercise.name}</p>
+                {last && (
+                  <p className="truncate text-xs text-emerald-300 tabular-nums" data-testid="last-time">
+                    Minule {formatPreviousSets(last)}
+                  </p>
+                )}
               </div>
-              <p className="text-xs text-zinc-400">
-                {muscleLabel(exercise.primaryMuscle)} · {conventionLabel(exercise.weightConvention)} ·{' '}
-                {pairedWithNext ? 'superset s dalším cvikem' : restLabel(exercise.restSeconds)}
+              <p className="shrink-0 text-sm text-zinc-400 tabular-nums">
+                {exercise.sets} × {exercise.repsMin}–{exercise.repsMax}
+                {exercise.supersetKey !== null && <span className="sr-only">, superset</span>}
               </p>
-              {last && (
-                <p className="text-xs text-emerald-300/90 tabular-nums" data-testid="last-time">
-                  Minule {formatPreviousSets(last)}
-                </p>
-              )}
             </li>
           );
         })}

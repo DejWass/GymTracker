@@ -45,11 +45,12 @@ test('history, progress, progression hint, edit, export and delete', async ({ pa
   for (const n of [1, 2, 3]) {
     await press.getByLabel(`Váha, série ${n}`).fill('20');
     await press.getByLabel(`Opakování, série ${n}`).fill('8');
-    await press.getByLabel(`RIR, série ${n}`).selectOption('1');
+    await press.getByRole('group', { name: `RIR, série ${n}` }).getByRole('button', { name: '1' }).click();
     await press.getByRole('button', { name: `Hotovo, série ${n}` }).click();
   }
   // Pull-ups with added load: an estimate needs the bodyweight entered above.
   const pullUps = page.getByRole('region', { name: 'Pull-Ups' });
+  await pullUps.getByTestId('exercise-toggle').click();
   await pullUps.getByLabel('Váha, série 1').fill('10');
   await pullUps.getByLabel('Opakování, série 1').fill('6');
   await pullUps.getByRole('button', { name: 'Hotovo, série 1' }).click();
@@ -81,7 +82,10 @@ test('history, progress, progression hint, edit, export and delete', async ({ pa
   await expect(page.getByTestId('last-time').first()).toHaveText('Minule 20 kg × 8 / 8 / 8');
   await page.getByRole('button', { name: 'Začít trénink B' }).click();
   await expect(press.getByTestId('suggestion')).toHaveText('Minule všechny série na horní hranici. Zkus přidat 2 kg.');
+  await pullUps.getByTestId('exercise-toggle').click();
+  await expect(pullUps.getByTestId('previous')).toBeVisible();
   await expect(pullUps.getByTestId('suggestion')).toHaveCount(0);
+  await press.getByTestId('exercise-toggle').click();
   await expect(page.getByLabel('Tělesná váha v kg')).toHaveValue('80');
   await expect(press.getByLabel('Váha, série 1')).toHaveValue('');
   await page.getByRole('button', { name: 'Zahodit trénink' }).click();

@@ -28,7 +28,7 @@ export function Field({ label, hint, id, ...props }: FieldProps) {
         id={id}
         aria-describedby={hintId}
         {...props}
-        className="min-h-12 w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 text-base text-zinc-100 placeholder:text-zinc-500"
+        className="min-h-12 w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 text-base text-zinc-100 placeholder:text-zinc-400"
       />
       {hint && (
         <p id={hintId} className="mt-1 text-xs text-zinc-400">

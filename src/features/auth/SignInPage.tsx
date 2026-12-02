@@ -58,7 +58,7 @@ export function SignInPage() {
           Zaregistruj se
         </Link>
       </p>
-      <p className="mt-3 text-center text-xs text-zinc-500">Zapomenuté heslo ti nastaví správce skupiny.</p>
+      <p className="mt-3 text-center text-xs text-zinc-400">Zapomenuté heslo ti nastaví správce skupiny.</p>
     </Screen>
   );
 }

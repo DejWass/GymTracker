@@ -5,6 +5,13 @@
 html {
   color-scheme: dark;
   -webkit-text-size-adjust: 100%;
+  /* Fixed bars at the bottom must not cover the field that has focus. */
+  scroll-padding-bottom: 10rem;
+}
+
+h1,
+h2 {
+  text-wrap: balance;
 }
 
 body {

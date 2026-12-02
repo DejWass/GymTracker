@@ -77,7 +77,7 @@ export function HistoryPage() {
             </ul>
           )}
           {history.data.sessions.length >= HISTORY_LIMIT && (
-            <p className="mt-2 text-xs text-zinc-500">Zobrazuji posledních {HISTORY_LIMIT} tréninků. Export obsahuje všechny.</p>
+            <p className="mt-2 text-xs text-zinc-400">Zobrazuji posledních {HISTORY_LIMIT} tréninků. Export obsahuje všechny.</p>
           )}
 
           <div className="mt-6 space-y-2">

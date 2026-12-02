@@ -1,8 +1,8 @@
-import { CalendarDays, History, Settings, TrendingUp, Users, type LucideIcon } from 'lucide-react';
+import { Dumbbell, History, Settings, TrendingUp, Users, type LucideIcon } from 'lucide-react';
 import { NavLink } from 'react-router';
 
 const links: Array<{ to: string; label: string; icon: LucideIcon }> = [
-  { to: '/', label: 'Trénink', icon: CalendarDays },
+  { to: '/', label: 'Trénink', icon: Dumbbell },
   { to: '/progres', label: 'Progres', icon: TrendingUp },
   { to: '/historie', label: 'Historie', icon: History },
   { to: '/skupina', label: 'Skupina', icon: Users },
@@ -19,7 +19,7 @@ export function BottomNav() {
             key={to}
             to={to}
             end={to === '/'}
-            className="flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-zinc-500 aria-[current=page]:text-emerald-400"
+            className="flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-zinc-400 aria-[current=page]:text-emerald-400"
           >
             <Icon aria-hidden className="size-5" />
             {label}

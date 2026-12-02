@@ -1,4 +1,4 @@
-import { Timer } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { remainingSeconds } from './draft';
 import type { RestTimer } from './types';
@@ -28,21 +28,25 @@ export function RestTimerBar({ timer, onExtend, onClear }: { timer: RestTimer; o
   return (
     <div
       role="timer"
-      aria-label="Pauza"
-      className={`flex items-center gap-3 rounded-xl px-3 py-1.5 ${done ? 'bg-emerald-500/20' : 'bg-zinc-800'}`}
+      aria-label={done ? 'Pauza skončila' : 'Pauza'}
+      className={`flex min-w-0 flex-1 items-center gap-1.5 rounded-xl py-1 pr-1 pl-3 ${done ? 'bg-emerald-500/20' : 'bg-zinc-800'}`}
     >
-      <Timer aria-hidden className={`size-6 shrink-0 ${done ? 'text-emerald-300' : 'text-zinc-400'}`} />
-      <p className="flex-1 leading-tight">
-        <span className="block text-xs text-zinc-400">{done ? 'Pauza skončila' : 'Pauza'}</span>
+      <p className="flex-1 leading-none">
+        <span className={`block text-[11px] ${done ? 'text-emerald-200' : 'text-zinc-400'}`}>{done ? 'Pauza skončila' : 'Pauza'}</span>
         <span className="text-2xl font-bold text-zinc-50 tabular-nums" data-testid="rest-left">
           {clock(left)}
         </span>
       </p>
-      <button type="button" onClick={onExtend} className="min-h-12 rounded-lg border border-zinc-600 px-3 text-sm font-semibold">
+      <button type="button" onClick={onExtend} className="min-h-11 rounded-lg border border-zinc-600 px-2.5 text-sm font-semibold active:bg-zinc-700">
         +30 s
       </button>
-      <button type="button" onClick={onClear} className="min-h-12 rounded-lg border border-zinc-600 px-3 text-sm font-semibold">
-        {done ? 'Zavřít' : 'Přeskočit'}
+      <button
+        type="button"
+        onClick={onClear}
+        aria-label={done ? 'Zavřít pauzu' : 'Přeskočit pauzu'}
+        className="flex size-11 items-center justify-center rounded-lg border border-zinc-600 active:bg-zinc-700"
+      >
+        <X aria-hidden className="size-5" />
       </button>
     </div>
   );

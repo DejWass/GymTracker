@@ -140,6 +140,25 @@ Startovní `migration.sql` ze zadání se nikdy nespouštěla. Platná je
 - **Přesun cviku** o jedno místo nahoru / dolů; superset se přesouvá celý a je v rámečku.
 - Odloženo: databáze strojů Hammer Strength s převodem závaží podle kladek (chybí podklady).
 
+## Vzhled a ovládání (2026-12-02)
+
+Beze změny dat a pravidel, jen jak se to ovládá.
+
+- **Trénink je harmonika.** Rozbalený je jeden cvik, ostatní jsou řádky se stavem. Který cvik je
+  rozbalený, se nikam neukládá; po načtení je to první cvik s nedokončenou sérií. V supersetu se po
+  odškrtnutí série rozbalí druhý cvik dvojice.
+- **Zapisuje se jedna série naráz.** Aktivní série má krokovače (jednoručky po 1 kg, ostatní po
+  2,5 kg, opakování po 1), RIR jako tlačítka 0–5 a „?" a jedno velké Hotovo. Krok z prázdného pole
+  vychází z minulé hodnoty. Ostatní série jsou řádky; klepnutím se série otevře k úpravě.
+  RIR 6–10 jde dál zapsat jen při úpravě tréninku v Historii.
+- **Méně časté akce jsou v nabídce „…"** (později, nahradit, přeskočit, posun, zahřívací série,
+  odebrání série). Je to nativní `popover`, takže ho zavře i gesto zpět nebo klepnutí vedle.
+- **Shazovačka se u série zapíná tlačítkem** „Jako shazovačka" v otevřené sérii, ne klepnutím na číslo.
+- **Spodní lišta je jeden řádek:** pauza a Dokončit. Dokončit je zvýrazněné, až když nic nezbývá.
+- **Přehled:** tlačítko Začít je pevně nad spodní lištou, vynechání partií je ikona vedle něj.
+  Seznam cviků ukazuje jen název, předpis a minulé hodnoty.
+- Vedlejší text je `zinc-400` (kontrast aspoň 4,5 : 1 na kartách).
+
 ## Otevřené
 
 - Sdílení je jeden přepínač na profil, platí pro všechny skupiny uživatele.

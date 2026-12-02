@@ -9,10 +9,12 @@ interface Props {
   placeholder?: string;
   decimal?: boolean;
   disabled?: boolean;
+  /** Taller field with bigger digits and room for a caption under the value. */
+  large?: boolean;
 }
 
 /** Text input with a numeric keypad. Keeps what the user typed; commits only valid numbers (or empty). */
-export function NumberInput({ label, value, parse, onCommit, placeholder, decimal = false, disabled }: Props) {
+export function NumberInput({ label, value, parse, onCommit, placeholder, decimal = false, disabled, large = false }: Props) {
   const [text, setText] = useState(() => formatNumber(value));
   const [seen, setSeen] = useState(value);
 
@@ -45,7 +47,9 @@ export function NumberInput({ label, value, parse, onCommit, placeholder, decima
           if (parsed !== null) onCommit(parsed);
         }
       }}
-      className="min-h-12 w-full min-w-0 rounded-xl border border-zinc-700 bg-zinc-950 px-1 text-center text-lg tabular-nums text-zinc-100 placeholder:text-zinc-600 disabled:opacity-50 aria-invalid:border-red-500"
+      className={`w-full min-w-0 rounded-xl border border-zinc-700 bg-zinc-950 px-1 text-center tabular-nums text-zinc-100 placeholder:text-zinc-500 disabled:opacity-50 aria-invalid:border-red-500 ${
+        large ? 'h-14 pb-3 text-2xl font-semibold' : 'min-h-12 text-lg'
+      }`}
     />
   );
 }

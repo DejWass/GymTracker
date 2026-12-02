@@ -142,7 +142,7 @@ function SessionEditor({ userId, original, others }: { userId: string; original:
                           aria-pressed={set.completed}
                           disabled={locked || (!set.completed && set.reps === null)}
                           onClick={() => patch(set.id, { completed: !set.completed })}
-                          className="min-h-12 rounded-xl border border-zinc-600 text-xl font-bold text-zinc-500 disabled:opacity-40 aria-pressed:border-emerald-400 aria-pressed:bg-emerald-500 aria-pressed:text-zinc-950"
+                          className="min-h-12 rounded-xl border border-zinc-600 text-xl font-bold text-zinc-400 disabled:opacity-40 aria-pressed:border-emerald-400 aria-pressed:bg-emerald-500 aria-pressed:text-zinc-950"
                         >
                           ✓
                         </button>
@@ -181,7 +181,7 @@ function SessionEditor({ userId, original, others }: { userId: string; original:
             </div>
           </div>
         ) : (
-          <button type="button" onClick={() => setConfirmDelete(true)} className="min-h-12 w-full text-sm text-zinc-500 underline">
+          <button type="button" onClick={() => setConfirmDelete(true)} className="min-h-12 w-full text-sm text-zinc-400 underline">
             Smazat trénink
           </button>
         )}

@@ -111,7 +111,7 @@ export function ProgressPage() {
                     </li>
                   ))}
                 </ul>
-                <p className="mt-2 text-xs text-zinc-500">
+                <p className="mt-2 text-xs text-zinc-400">
                   Odhad 1RM (Epley) jen ze sérií s 1–10 opakováními. Zátěž na strojích není mezi různými stroji srovnatelná.
                 </p>
               </section>
