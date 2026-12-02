@@ -9,6 +9,10 @@ Startovní `migration.sql` ze zadání se nikdy nespouštěla. Platná je
   `anon` a `authenticated` vlastní grant. Migrace ruší výchozí práva a uděluje `execute`
   jen roli `authenticated`, funkci po funkci.
 - **`anon` nemá žádná práva na tabulky.** Aplikace bez přihlášení nic nečte.
+- **Práva role `authenticated` na tabulky uděluje migrace výslovně** (`20261202170000_explicit_grants.sql`).
+  Dřív se spoléhalo na výchozí práva platformy; hostovaný projekt založený bez volby „Grant API access
+  to new tables automatically" je nemá a každý dotaz pak končil „permission denied". Co člen smí číst
+  a měnit, dál rozhoduje RLS. **Nová tabulka v další migraci musí práva udělit sama.**
 - **`auth.uid()` je v politikách obalené `(select ...)`**, aby se nevyhodnocovalo po řádcích.
 
 ## Tréninky se ukládají jen přes RPC
