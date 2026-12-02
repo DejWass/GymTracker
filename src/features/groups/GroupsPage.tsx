@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { formatNumber } from '../../lib/numbers';
 import { useAsync } from '../../lib/use-async';
+import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { Button, ErrorNote, Field } from '../../ui/controls';
 import { Screen } from '../../ui/Screen';
 import { useUserId } from '../auth/auth-context';
@@ -40,7 +41,7 @@ export function GroupsPage() {
 
   return (
     <Screen nav>
-      <h1 className="pb-3 text-xl font-bold">Skupina</h1>
+      <h1 className="pb-3 text-2xl font-bold">Skupina</h1>
 
       {data.status === 'loading' && (
         <p role="status" className="pt-8 text-center text-zinc-400">
@@ -57,17 +58,17 @@ export function GroupsPage() {
       )}
 
       {data.status === 'ready' && (
-        <div className="space-y-4">
+        <div className="space-y-2">
           <ErrorNote>{error}</ErrorNote>
 
-          <section aria-labelledby="sharing-heading" className="rounded-2xl bg-zinc-900 p-3">
+          <section aria-labelledby="sharing-heading" className="rounded-xl border border-zinc-800 bg-zinc-900 p-3">
             <h2 id="sharing-heading" className="font-semibold">
               Sdílení
             </h2>
-            <label className="mt-1 flex min-h-12 items-center gap-3">
+            <label className="flex min-h-12 items-center gap-3">
               <input
                 type="checkbox"
-                className="size-6 accent-emerald-500"
+                className="order-2 size-7 shrink-0 accent-emerald-500"
                 checked={shareChoice ?? data.data.profile.shareProgress}
                 disabled={busy}
                 onChange={(e) => {
@@ -83,7 +84,7 @@ export function GroupsPage() {
                   }, 'Nastavení sdílení se nepovedlo uložit.');
                 }}
               />
-              <span className="text-sm">Sdílet moje dokončené tréninky se členy mých skupin</span>
+              <span className="flex-1 text-sm">Sdílet moje dokončené tréninky se členy mých skupin</span>
             </label>
             <p className="text-xs text-zinc-400">
               Výchozí stav je vypnuto. Po vypnutí ostatní tvoje tréninky hned přestanou vidět. Rozdělaný trénink nevidí nikdo nikdy.
@@ -102,17 +103,17 @@ export function GroupsPage() {
                 Tréninky ostatních
               </h2>
               {data.data.feed.length === 0 ? (
-                <p className="rounded-2xl bg-zinc-900 p-3 text-sm text-zinc-400">
+                <p className="rounded-xl border border-zinc-800 bg-zinc-900 p-3 text-sm text-zinc-400">
                   Zatím tu nic není. Tréninky se objeví, až je někdo ze skupiny začne sdílet.
                 </p>
               ) : (
-                <ul aria-label="Tréninky ostatních" className="divide-y divide-zinc-800 rounded-2xl bg-zinc-900">
+                <ul aria-label="Tréninky ostatních" className="divide-y divide-zinc-800 rounded-xl border border-zinc-800 bg-zinc-900">
                   {data.data.feed.map((item) => {
                     const highlights = sessionHighlights(item.sets);
                     return (
                       <li key={item.sessionId}>
                         <details>
-                          <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2">
+                          <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-3 py-2 active:bg-zinc-800 [&::-webkit-details-marker]:hidden">
                             <span>
                               <span className="font-medium">{item.memberName}</span>
                               <span className="block text-xs text-zinc-400">
@@ -123,7 +124,7 @@ export function GroupsPage() {
                               {highlights.reduce((sum, h) => sum + h.sets, 0)} sérií
                             </span>
                           </summary>
-                          <ul className="px-4 pb-3 text-sm">
+                          <ul className="px-3 pb-3 text-sm">
                             {highlights.map((h) => (
                               <li key={h.exerciseName} className="flex justify-between gap-3 border-t border-zinc-800 py-1">
                                 <span>{h.exerciseName}</span>
@@ -178,7 +179,7 @@ function GroupCard({ group, userId, busy, act }: { group: Group; userId: string;
   }
 
   return (
-    <section aria-label={`Skupina ${group.name}`} className="rounded-2xl bg-zinc-900 p-3">
+    <section aria-label={`Skupina ${group.name}`} className="rounded-xl border border-zinc-800 bg-zinc-900 p-3">
       <h2 className="font-semibold">{group.name}</h2>
       <ul aria-label="Členové" className="mt-1 divide-y divide-zinc-800">
         {group.members.map((member) => (
@@ -226,17 +227,16 @@ function GroupCard({ group, userId, busy, act }: { group: Group; userId: string;
           </>
         )}
 
-        {confirm === 'none' ? (
-          <button
-            type="button"
-            className="min-h-11 w-full text-sm text-zinc-400 underline"
-            onClick={() => setConfirm(isOwner ? 'delete' : 'leave')}
-          >
-            {isOwner ? 'Smazat skupinu' : 'Opustit skupinu'}
-          </button>
-        ) : (
-          <div role="alertdialog" aria-label={isOwner ? 'Smazat skupinu' : 'Opustit skupinu'} className="space-y-2 rounded-xl bg-zinc-800 p-3">
-            <p className="text-sm">
+        <button
+          type="button"
+          className="min-h-11 w-full text-sm text-zinc-400 underline"
+          onClick={() => setConfirm(isOwner ? 'delete' : 'leave')}
+        >
+          {isOwner ? 'Smazat skupinu' : 'Opustit skupinu'}
+        </button>
+        {confirm !== 'none' && (
+          <ConfirmDialog label={isOwner ? 'Smazat skupinu' : 'Opustit skupinu'} onCancel={() => setConfirm('none')}>
+            <p>
               {isOwner
                 ? 'Smazat skupinu pro všechny členy? Tréninky nikomu nezmizí, jen se přestanou sdílet.'
                 : 'Opustit skupinu? Zpátky se dostaneš jen s novou pozvánkou.'}
@@ -258,7 +258,7 @@ function GroupCard({ group, userId, busy, act }: { group: Group; userId: string;
                 {isOwner ? 'Smazat' : 'Opustit'}
               </Button>
             </div>
-          </div>
+          </ConfirmDialog>
         )}
       </div>
     </section>
@@ -315,7 +315,7 @@ function JoinOrCreate(props: {
           value={code}
           onChange={(e) => setCode(e.target.value)}
         />
-        <Button type="submit" variant="ghost" disabled={joining || code.trim().length === 0}>
+        <Button type="submit" variant={props.hasGroup ? 'ghost' : 'primary'} disabled={joining || code.trim().length === 0}>
           {joining ? 'Připojuji…' : 'Připojit se'}
         </Button>
       </form>
@@ -330,7 +330,7 @@ function JoinOrCreate(props: {
 
   // Already in a group: keep the forms out of the way so the feed stays close.
   return (
-    <section aria-label="Přidat skupinu" className="rounded-2xl bg-zinc-900 p-3">
+    <section aria-label="Přidat skupinu" className="rounded-xl border border-zinc-800 bg-zinc-900 p-3">
       {props.hasGroup ? (
         <details>
           <summary className="flex min-h-11 cursor-pointer items-center text-sm text-zinc-300">Přidat další skupinu</summary>
@@ -338,7 +338,10 @@ function JoinOrCreate(props: {
         </details>
       ) : (
         <div className="space-y-4">
-          <p className="text-sm text-zinc-300">Zatím nejsi v žádné skupině.</p>
+          <div>
+            <p className="font-semibold">Zatím nejsi v žádné skupině.</p>
+            <p className="text-sm text-zinc-400">Přidej se kódem od kamaráda, nebo založ vlastní a pozvi ostatní.</p>
+          </div>
           {forms}
         </div>
       )}

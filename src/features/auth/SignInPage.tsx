@@ -1,3 +1,4 @@
+import { Dumbbell } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { supabase } from '../../lib/supabase';
@@ -25,7 +26,15 @@ export function SignInPage() {
 
   return (
     <Screen>
-      <h1 className="pt-10 pb-6 text-2xl font-bold">Full Body Club</h1>
+      {/* Pushed down the screen: the fields and the button end up where the thumb is. */}
+      <div className="flex min-h-[calc(100dvh-4rem)] flex-col justify-center">
+      <div className="pb-6">
+        <span className="flex size-12 items-center justify-center rounded-2xl bg-emerald-500/15">
+          <Dumbbell aria-hidden className="size-7 text-emerald-400" />
+        </span>
+        <h1 className="pt-3 text-3xl font-bold">Full Body Club</h1>
+        <p className="text-sm text-zinc-400">Zápis tréninků pro naši partu.</p>
+      </div>
       <form onSubmit={submit} className="space-y-4" noValidate>
         <Field
           id="email"
@@ -59,6 +68,7 @@ export function SignInPage() {
         </Link>
       </p>
       <p className="mt-3 text-center text-xs text-zinc-400">Zapomenuté heslo ti nastaví správce skupiny.</p>
+      </div>
     </Screen>
   );
 }

@@ -2,6 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { clearUserData } from '../../lib/local-db';
 import { supabase } from '../../lib/supabase';
 import { useAsync } from '../../lib/use-async';
+import { LogOut } from 'lucide-react';
+import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { Button, ErrorNote, Field } from '../../ui/controls';
 import { Screen } from '../../ui/Screen';
 import { useUserId } from '../auth/auth-context';
@@ -89,10 +91,10 @@ export function SettingsPage() {
 
   return (
     <Screen nav>
-      <h1 className="pb-3 text-xl font-bold">Nastavení</h1>
+      <h1 className="pb-3 text-2xl font-bold">Nastavení</h1>
 
-      <div className="space-y-4">
-        <form onSubmit={saveName} className="space-y-2 rounded-2xl bg-zinc-900 p-3">
+      <div className="space-y-2">
+        <form onSubmit={saveName} className="space-y-2 rounded-xl border border-zinc-800 bg-zinc-900 p-3">
           <Field
             id="display-name"
             label="Jméno"
@@ -110,13 +112,14 @@ export function SettingsPage() {
           <Button
             type="submit"
             variant="ghost"
+            className="ml-auto block w-auto! min-h-11!"
             disabled={profile.status !== 'ready' || nameState === 'saving' || currentName.trim().length === 0 || name === null}
           >
             {nameState === 'saved' ? 'Uloženo' : 'Uložit jméno'}
           </Button>
         </form>
 
-        <form onSubmit={changePassword} className="space-y-2 rounded-2xl bg-zinc-900 p-3">
+        <form onSubmit={changePassword} className="space-y-2 rounded-xl border border-zinc-800 bg-zinc-900 p-3">
           <Field
             id="new-password"
             label="Nové heslo"
@@ -136,16 +139,20 @@ export function SettingsPage() {
               Heslo je změněné.
             </p>
           )}
-          <Button type="submit" variant="ghost" disabled={passwordState.status === 'saving' || password.length < 8}>
+          <Button type="submit" variant="ghost" className="ml-auto block w-auto! min-h-11!" disabled={passwordState.status === 'saving' || password.length < 8}>
             Změnit heslo
           </Button>
         </form>
 
-        <section aria-label="Odhlášení" className="space-y-2 rounded-2xl bg-zinc-900 p-3">
+        <section aria-label="Odhlášení" className="space-y-2 rounded-xl border border-zinc-800 bg-zinc-900 p-3">
           <ErrorNote>{signOutError}</ErrorNote>
-          {confirmSignOut ? (
-            <div role="alertdialog" aria-label="Odhlásit" className="space-y-2">
-              <p className="text-sm">
+          <Button variant="ghost" onClick={() => void signOut(false)} className="flex items-center justify-center gap-2">
+            <LogOut aria-hidden className="size-5" />
+            Odhlásit se
+          </Button>
+          {confirmSignOut && (
+            <ConfirmDialog label="Odhlásit" onCancel={() => setConfirmSignOut(false)}>
+              <p>
                 V telefonu jsou data, která ještě nejsou na serveru
                 {hasDraft && outbox.length > 0 ? ' (rozdělaný trénink a neodeslané změny)' : hasDraft ? ' (rozdělaný trénink)' : ' (neodeslané změny)'}
                 . Odhlášením se z telefonu nenávratně smažou.
@@ -158,18 +165,14 @@ export function SettingsPage() {
                   Přesto odhlásit
                 </Button>
               </div>
-            </div>
-          ) : (
-            <Button variant="ghost" onClick={() => void signOut(false)}>
-              Odhlásit se
-            </Button>
+            </ConfirmDialog>
           )}
           <p className="text-xs text-zinc-400">Odhlášení smaže z tohoto telefonu uložená data aplikace. Na serveru zůstanou.</p>
         </section>
 
-        <section aria-label="Smazání účtu" className="space-y-2 rounded-2xl bg-zinc-900 p-3">
-          <h2 className="font-semibold">Smazat účet</h2>
-          <p className="text-sm text-zinc-300">
+        <section aria-label="Smazání účtu" className="mt-10! space-y-2 rounded-xl border border-red-500/30 p-3">
+          <h2 className="font-semibold text-red-200">Smazat účet</h2>
+          <p className="text-sm text-zinc-400">
             Smaže účet, plán, všechny tréninky a členství ve skupinách. Skupiny, které spravuješ, zaniknou. Nejde to vrátit.
             Předtím si můžeš data stáhnout v Historii.
           </p>

@@ -158,6 +158,15 @@ Beze změny dat a pravidel, jen jak se to ovládá.
 - **Přehled:** tlačítko Začít je pevně nad spodní lištou, vynechání partií je ikona vedle něj.
   Seznam cviků ukazuje jen název, předpis a minulé hodnoty.
 - Vedlejší text je `zinc-400` (kontrast aspoň 4,5 : 1 na kartách).
+- **Potvrzení jsou skutečné dialogy** (`<dialog>` jako list u spodního okraje): dokončení a zahození
+  tréninku, smazání tréninku, odhlášení s neodeslanými daty, smazání a opuštění skupiny. Zavře je
+  i Escape, gesto zpět a klepnutí vedle; to vždy znamená „ne".
+- **Progres má u cviku graf** nejlepší série po trénincích (posledních 12). Kreslí odhad 1RM, když
+  ho mají všechny body, jinak váhu nejlepší série; dvě míry se v jedné čáře nemíchají. Tabulka pod
+  grafem zůstává. Graf je vlastní SVG, bez knihovny.
+- **Historie** ukazuje u tréninku počet cviků a délku (jen když vychází na 5 až 300 minut, jinak
+  jde o import nebo pozdní uložení). Export je vedlejší akce pod seznamem.
+- **Nastavení:** smazání účtu je oddělené od odhlášení a červeně orámované.
 
 ## Otevřené
 

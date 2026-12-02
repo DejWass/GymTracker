@@ -4,6 +4,7 @@ import { Navigate, useNavigate } from 'react-router';
 import { parseDecimal } from '../../lib/numbers';
 import { useAsync } from '../../lib/use-async';
 import { NumberInput } from '../../ui/NumberInput';
+import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { Button, ErrorNote } from '../../ui/controls';
 import { Screen } from '../../ui/Screen';
 import { useUserId } from '../auth/auth-context';
@@ -329,8 +330,8 @@ function Workout({ initial }: { initial: DraftSession }) {
           <ErrorNote>{saveError}</ErrorNote>
 
           {panel === 'confirmFinish' && (
-            <div role="alertdialog" aria-label="Dokončit trénink" className="space-y-2 rounded-xl bg-zinc-800 p-3">
-              <p className="text-sm">
+            <ConfirmDialog label="Dokončit trénink" onCancel={() => setPanel('none')}>
+              <p>
                 Zbývá {remaining} nedokončených sérií. Uloží se jako neodcvičené.
               </p>
               <div className="grid grid-cols-2 gap-2">
@@ -339,12 +340,12 @@ function Workout({ initial }: { initial: DraftSession }) {
                 </Button>
                 <Button onClick={() => void finish()}>Přesto dokončit</Button>
               </div>
-            </div>
+            </ConfirmDialog>
           )}
 
           {panel === 'confirmDiscard' && (
-            <div role="alertdialog" aria-label="Zahodit trénink" className="space-y-2 rounded-xl bg-zinc-800 p-3">
-              <p className="text-sm">Zahodit celý trénink? Zapsané série se smažou a nejde to vrátit.</p>
+            <ConfirmDialog label="Zahodit trénink" onCancel={() => setPanel('none')}>
+              <p>Zahodit celý trénink? Zapsané série se smažou a nejde to vrátit.</p>
               <div className="grid grid-cols-2 gap-2">
                 <Button variant="ghost" onClick={() => setPanel('none')}>
                   Zpět
@@ -353,7 +354,7 @@ function Workout({ initial }: { initial: DraftSession }) {
                   Zahodit
                 </Button>
               </div>
-            </div>
+            </ConfirmDialog>
           )}
 
           <div className="flex items-center gap-2">
@@ -368,21 +369,19 @@ function Workout({ initial }: { initial: DraftSession }) {
                 {remaining === 0 ? 'Všechny série hotové' : `Zbývá ${remaining} sérií`}
               </p>
             )}
-            {panel === 'none' && (
-              <button
-                type="button"
-                aria-label="Dokončit trénink"
-                disabled={saving || done === 0}
-                onClick={() => (remaining > 0 ? setPanel('confirmFinish') : void finish())}
-                className={`min-h-12 shrink-0 rounded-xl px-4 text-base font-semibold disabled:border-zinc-800 disabled:text-zinc-600 ${
-                  remaining === 0 && done > 0
-                    ? 'bg-emerald-500 text-zinc-950 active:bg-emerald-400 disabled:bg-transparent'
-                    : 'border border-zinc-600 text-zinc-100 active:bg-zinc-800'
-                }`}
-              >
-                {saving ? 'Ukládám…' : 'Dokončit'}
-              </button>
-            )}
+            <button
+              type="button"
+              aria-label="Dokončit trénink"
+              disabled={saving || done === 0}
+              onClick={() => (remaining > 0 ? setPanel('confirmFinish') : void finish())}
+              className={`min-h-12 shrink-0 rounded-xl px-4 text-base font-semibold disabled:border-zinc-800 disabled:text-zinc-600 ${
+                remaining === 0 && done > 0
+                  ? 'bg-emerald-500 text-zinc-950 active:bg-emerald-400 disabled:bg-transparent'
+                  : 'border border-zinc-600 text-zinc-100 active:bg-zinc-800'
+              }`}
+            >
+              {saving ? 'Ukládám…' : 'Dokončit'}
+            </button>
           </div>
         </div>
       </div>

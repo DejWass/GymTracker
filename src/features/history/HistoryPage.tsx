@@ -1,12 +1,21 @@
+import { ChevronRight, Download } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useAsync } from '../../lib/use-async';
-import { Button, ErrorNote } from '../../ui/controls';
+import { ErrorNote } from '../../ui/controls';
 import { Screen } from '../../ui/Screen';
 import { useUserId } from '../auth/auth-context';
 import { fetchExport, getHistory, HISTORY_LIMIT } from './repository';
 
 const dateFormat = new Intl.DateTimeFormat('cs-CZ', { weekday: 'short', day: 'numeric', month: 'numeric', year: 'numeric' });
+
+const exerciseWord = (n: number) => (n === 1 ? 'cvik' : n >= 2 && n <= 4 ? 'cviky' : 'cviků');
+
+/** Minutes between start and finish, when that looks like a real workout and not an import or a late save. */
+function durationMinutes(startedAt: string, completedAt: string): number | null {
+  const minutes = Math.round((new Date(completedAt).getTime() - new Date(startedAt).getTime()) / 60_000);
+  return minutes >= 5 && minutes <= 300 ? minutes : null;
+}
 
 export function OfflineNote() {
   return (
@@ -41,7 +50,7 @@ export function HistoryPage() {
 
   return (
     <Screen nav>
-      <h1 className="pb-3 text-xl font-bold">Historie</h1>
+      <h1 className="pb-3 text-2xl font-bold">Historie</h1>
 
       {history.status === 'loading' && (
         <p role="status" className="pt-8 text-center text-zinc-400">
@@ -56,20 +65,30 @@ export function HistoryPage() {
           {history.data.sessions.length === 0 ? (
             <p className="pt-8 text-center text-zinc-400">Zatím žádný dokončený trénink.</p>
           ) : (
-            <ul aria-label="Tréninky" className="divide-y divide-zinc-800 rounded-2xl bg-zinc-900">
+            <ul aria-label="Tréninky" className="divide-y divide-zinc-800 rounded-xl border border-zinc-800 bg-zinc-900">
               {history.data.sessions.map((session) => {
                 const working = session.sets.filter((s) => !s.warmup && s.dropSet !== true);
+                const done = working.filter((s) => s.completed);
+                const exercises = new Set(done.map((s) => s.exercisePosition)).size;
+                const minutes = durationMinutes(session.startedAt, session.completedAt);
                 return (
                   <li key={session.id}>
-                    <Link to={`/historie/${session.id}`} className="flex min-h-14 items-center justify-between gap-3 px-4 py-2">
-                      <span>
-                        <span className="font-semibold">Trénink {session.dayLabel}</span>
-                        <span className="block text-xs text-zinc-400">{dateFormat.format(new Date(session.completedAt))}</span>
+                    <Link to={`/historie/${session.id}`} className="flex min-h-14 items-center gap-3 py-2 pr-2 pl-3 active:bg-zinc-800">
+                      <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-zinc-800 text-lg font-bold" aria-hidden>
+                        {session.dayLabel}
                       </span>
-                      <span className="text-right text-sm text-zinc-300 tabular-nums">
-                        {working.filter((s) => s.completed).length} z {working.length} sérií
-                        {session.pending && <span className="block text-xs text-amber-300">čeká na odeslání</span>}
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-semibold">
+                          Trénink {session.dayLabel}
+                          <span className="ml-2 text-sm font-normal text-zinc-400">{dateFormat.format(new Date(session.completedAt))}</span>
+                        </span>
+                        <span className="block truncate text-xs text-zinc-400 tabular-nums">
+                          {done.length} z {working.length} sérií · {exercises} {exerciseWord(exercises)}
+                          {minutes !== null && ` · ${minutes} min`}
+                          {session.pending && <span className="text-amber-300"> · čeká na odeslání</span>}
+                        </span>
                       </span>
+                      <ChevronRight aria-hidden className="size-5 shrink-0 text-zinc-600" />
                     </Link>
                   </li>
                 );
@@ -82,9 +101,15 @@ export function HistoryPage() {
 
           <div className="mt-6 space-y-2">
             <ErrorNote>{exportError}</ErrorNote>
-            <Button variant="ghost" disabled={exporting} onClick={() => void exportAll()}>
+            <button
+              type="button"
+              disabled={exporting}
+              onClick={() => void exportAll()}
+              className="mx-auto flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm text-zinc-300 active:bg-zinc-800 disabled:text-zinc-600"
+            >
+              <Download aria-hidden className="size-4" />
               {exporting ? 'Připravuji export…' : 'Exportovat moje data (JSON)'}
-            </Button>
+            </button>
           </div>
         </>
       )}

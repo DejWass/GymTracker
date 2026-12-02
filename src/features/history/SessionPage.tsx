@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { formatNumber, parseDecimal, parseInteger } from '../../lib/numbers';
 import { useAsync } from '../../lib/use-async';
+import { ChevronLeft } from 'lucide-react';
+import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { Button, ErrorNote } from '../../ui/controls';
 import { NumberInput } from '../../ui/NumberInput';
 import { RirSelect } from '../../ui/RirSelect';
@@ -73,14 +75,13 @@ function SessionEditor({ userId, original, others }: { userId: string; original:
 
   return (
     <Screen>
-      <header className="flex items-start justify-between gap-3 pb-3">
-        <div>
-          <h1 className="text-xl font-bold">Trénink {session.dayLabel}</h1>
-          <p className="text-sm text-zinc-400">{dateFormat.format(new Date(session.completedAt))}</p>
-        </div>
-        <Link to="/historie" className="flex min-h-12 items-center px-2 text-sm text-zinc-400 underline">
+      <header className="pb-3">
+        <Link to="/historie" className="-ml-2 flex min-h-11 w-fit items-center gap-0.5 pr-2 text-sm text-zinc-300">
+          <ChevronLeft aria-hidden className="size-5" />
           Historie
         </Link>
+        <h1 className="text-2xl font-bold">Trénink {session.dayLabel}</h1>
+        <p className="text-sm text-zinc-400 first-letter:uppercase">{dateFormat.format(new Date(session.completedAt))}</p>
       </header>
 
       {locked && (
@@ -89,13 +90,13 @@ function SessionEditor({ userId, original, others }: { userId: string; original:
         </p>
       )}
 
-      <div className="space-y-3">
+      <div className="space-y-2">
         {groupByExercise(session).map((sets) => {
           const first = sets[0]!;
           const skipped = first.target.skipped === true;
           let workingNumber = 0;
           return (
-            <section key={first.exercisePosition} aria-label={first.exerciseName} className="rounded-2xl bg-zinc-900 p-3">
+            <section key={first.exercisePosition} aria-label={first.exerciseName} className="rounded-xl border border-zinc-800 bg-zinc-900 p-3">
               <h2 className="font-semibold">{first.exerciseName}</h2>
               {first.equipment && <p className="text-xs text-zinc-400">{first.equipment}</p>}
               {skipped ? (
@@ -164,9 +165,12 @@ function SessionEditor({ userId, original, others }: { userId: string; original:
         <Button disabled={busy || locked || !dirty} onClick={() => void run(() => saveSessionEdit(userId, session))}>
           Uložit změny
         </Button>
-        {confirmDelete ? (
-          <div role="alertdialog" aria-label="Smazat trénink" className="space-y-2 rounded-xl bg-zinc-800 p-3">
-            <p className="text-sm">Smazat celý trénink? Nejde to vrátit.</p>
+        <button type="button" onClick={() => setConfirmDelete(true)} className="min-h-12 w-full text-sm text-red-300 underline">
+          Smazat trénink
+        </button>
+        {confirmDelete && (
+          <ConfirmDialog label="Smazat trénink" onCancel={() => setConfirmDelete(false)}>
+            <p>Smazat celý trénink? Nejde to vrátit.</p>
             <div className="grid grid-cols-2 gap-2">
               <Button variant="ghost" onClick={() => setConfirmDelete(false)}>
                 Zpět
@@ -179,11 +183,7 @@ function SessionEditor({ userId, original, others }: { userId: string; original:
                 Smazat
               </Button>
             </div>
-          </div>
-        ) : (
-          <button type="button" onClick={() => setConfirmDelete(true)} className="min-h-12 w-full text-sm text-zinc-400 underline">
-            Smazat trénink
-          </button>
+          </ConfirmDialog>
         )}
       </div>
     </Screen>
