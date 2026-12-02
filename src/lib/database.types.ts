@@ -355,6 +355,12 @@ isOneToOne: false
 "redeem_invite":
 { Args: { "p_code": string }; Returns: string
                            },
+"reset_plan":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"save_plan":
+{ Args: { "p_days": Json }; Returns: undefined
+                           },
 "save_session":
 { Args: { "p_expected_revision": number,"p_session": Json }; Returns: number
                            }

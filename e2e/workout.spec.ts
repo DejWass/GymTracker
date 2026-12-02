@@ -462,3 +462,82 @@ test('machines: shared list, favourites first, previous values and progress per 
   await expect(series.filter({ hasText: second })).toContainText('nejlepší 30 × 6');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
+
+test('build an own plan: days, exercises, prescription and superset; reset to the default', async ({ page }) => {
+  await signUp(page);
+  await page.getByRole('link', { name: 'Upravit plán' }).click();
+  await expect(page.getByRole('heading', { name: 'Můj plán' })).toBeVisible();
+  const save = page.getByRole('button', { name: /Uložit plán|Žádné změny/ });
+  await expect(save).toBeDisabled();
+
+  // A new day gets the next free letter and cannot be saved empty.
+  const days = page.getByRole('navigation', { name: 'Dny plánu' });
+  await days.getByRole('button', { name: 'Den', exact: true }).click();
+  await expect(days.getByRole('button', { name: 'D', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText('Den D nemá žádný cvik.')).toBeVisible();
+  await expect(save).toBeDisabled();
+  await page.getByLabel('Název dne').fill('Nohy');
+
+  // Two exercises from the catalog, the first one with its own prescription, linked as a superset.
+  await page.getByRole('button', { name: 'Přidat cvik' }).click();
+  const catalog = page.getByRole('dialog');
+  await catalog.getByLabel('Hledat cvik').fill('squat');
+  await catalog.getByRole('button', { name: 'Back Squat' }).click();
+  const squat = page.getByRole('region', { name: 'Back Squat' });
+  await squat.getByRole('button', { name: 'Více: Série' }).click();
+  await squat.getByRole('button', { name: 'Méně: Opakování od' }).click();
+  await squat.getByRole('button', { name: 'Méně: Opakování od' }).click();
+  await squat.getByRole('button', { name: 'Méně: Opakování do' }).click();
+  await squat.getByRole('button', { name: 'Méně: Opakování do' }).click();
+  await squat.getByRole('button', { name: 'Méně: Opakování do' }).click();
+  await squat.getByRole('button', { name: 'Méně: Opakování do' }).click();
+  await expect(squat).toContainText('4 × 6–8');
+  await page.getByRole('button', { name: 'Přidat cvik' }).click();
+  await catalog.getByLabel('Hledat cvik').fill('lytka');
+  await catalog.getByRole('button', { name: 'Seated Calf Raise' }).click();
+  await squat.getByRole('button', { name: /Back Squat/ }).first().click();
+  await squat.getByRole('button', { name: 'Superset s dalším' }).click();
+  await expect(squat).toContainText('superset s dalším');
+
+  // Day order decides the rotation: move the new day to the front.
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Posunout den dřív' }).click();
+  await expect(page.getByRole('button', { name: 'Posunout den dřív' })).toBeDisabled();
+
+  // One of the old days goes away.
+  await days.getByRole('button', { name: 'C', exact: true }).click();
+  await page.getByRole('button', { name: 'Smazat den C' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Smazat den' }).click();
+  await expect(days.getByRole('button', { name: 'C', exact: true })).toHaveCount(0);
+
+  await save.click();
+  await expect(page.getByTestId('next-day')).toHaveText('Trénink Nohy');
+  await expect(page.getByRole('navigation', { name: 'Dny plánu' }).getByRole('button')).toHaveText([/^Nohy/, /^A/, /^B/]);
+  const list = page.getByRole('list');
+  await expect(list.getByRole('listitem')).toHaveText([/Back Squat.*4 × 6–8/, /Seated Calf Raise.*3 × 8–12/]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+  // The workout follows the new plan: the pair is a superset without a rest in between.
+  await page.getByRole('button', { name: 'Začít trénink Nohy' }).click();
+  await expect(page.getByTestId('progress')).toHaveText('Hotovo 0 z 7 sérií');
+  const superset = page.getByRole('group', { name: 'Superset' });
+  await expect(superset.locator('section')).toHaveCount(2);
+  const squatCard = page.getByRole('region', { name: 'Back Squat' });
+  await squatCard.getByLabel('Váha, série 1').fill('100');
+  await squatCard.getByLabel('Opakování, série 1').fill('6');
+  await squatCard.getByRole('button', { name: 'Hotovo, série 1' }).click();
+  await expect(page.getByRole('timer')).toHaveCount(0);
+  await finish(page);
+  await expect(page.getByTestId('next-day')).toHaveText('Trénink A');
+
+  // Leaving with unsaved edits asks first; the default plan can be brought back.
+  await page.getByRole('link', { name: 'Upravit plán' }).click();
+  await page.getByLabel('Název dne').fill('Jinak');
+  await page.getByRole('button', { name: 'Přehled' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Zpět k úpravám' }).click();
+  await page.getByRole('button', { name: 'Vrátit výchozí plán' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Vrátit výchozí' }).click();
+  await expect(page.getByRole('navigation', { name: 'Dny plánu' }).getByRole('button')).toHaveText([/^A/, /^B/, /^C/]);
+  // The logged workout is still in the history under its own name.
+  await page.getByRole('link', { name: 'Historie' }).click();
+  await expect(page.getByRole('list', { name: 'Tréninky' }).getByRole('listitem').first()).toContainText('Trénink Nohy');
+});

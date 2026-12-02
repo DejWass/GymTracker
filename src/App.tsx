@@ -7,6 +7,7 @@ import { EquipmentPage } from './features/equipment/EquipmentPage';
 import { GroupsPage } from './features/groups/GroupsPage';
 import { HistoryPage } from './features/history/HistoryPage';
 import { SessionPage } from './features/history/SessionPage';
+import { PlanEditorPage } from './features/plans/PlanEditorPage';
 import { ProgressPage } from './features/progress/ProgressPage';
 import { SettingsPage } from './features/settings/SettingsPage';
 import { useSyncRunner } from './features/sync/sync';
@@ -57,6 +58,7 @@ function SignedIn({ userId }: { userId: string }) {
       <Route path="/skupina" element={<GroupsPage />} />
       <Route path="/nastaveni" element={<SettingsPage />} />
       <Route path="/stroje" element={<EquipmentPage />} />
+      <Route path="/plan" element={<PlanEditorPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
     </>

@@ -186,6 +186,22 @@ Beze změny dat a pravidel, jen jak se to ovládá.
 - Stroj se k cviku neváže: u každého cviku se nabízí celý seznam.
 - Přehled se po odeslání tréninku z fronty sám načte znovu (dřív mohl zůstat bez čerstvých hodnot).
 
+## Skládání vlastního plánu (2026-12-02)
+
+- **Plán se upravuje v appce** (Přehled → Upravit plán): dny (přidat, přejmenovat, smazat, pořadí),
+  cviky ve dni (přidat z katalogu, odebrat, pořadí), předpis (série, opakování, RIR, pauza), superset.
+- **Ukládá se celý naráz** přes `save_plan`: buď se uloží všechno, nebo nic. Funkce běží s právy
+  volajícího, takže na cizí plán nedosáhne; čísla hlídají omezení tabulek.
+- **Jeden plán na člena, cviky jen z katalogu.** Vlastní cviky, víc plánů a jednorázový trénink mimo
+  plán nejsou; David o nich zatím nerozhodl.
+- **Dny se střídají podle pořadí a rozlišují názvem**, proto musí být názvy v plánu jedinečné
+  (index `workout_plan_days_label_key`). Nejvýš 14 dnů a 30 cviků na den.
+- **Superset** je vazba cviku na ten pod ním. První z dvojice nemá vlastní pauzu.
+- **Změny platí od dalšího tréninku.** Rozdělaný trénink i historie mají vlastní kopii předpisu.
+- **Úprava potřebuje připojení.** `reset_plan` vrátí výchozí plán A/B/C.
+- **Katalog rozšířen o 37 běžných cviků** (celkem 54) a o partie přední delty a hýždě.
+- Přepínač dnů na Přehledu se přizpůsobí počtu dnů.
+
 ## Otevřené
 
 - Sdílení je jeden přepínač na profil, platí pro všechny skupiny uživatele.

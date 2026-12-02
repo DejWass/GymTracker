@@ -1,9 +1,9 @@
 /** Body areas a user thinks in ("my legs hurt"), mapped to the catalog's primary muscles. */
 export const AREAS = [
-  { key: 'legs', label: 'Nohy', muscles: ['quadriceps', 'hamstrings', 'calves'] },
+  { key: 'legs', label: 'Nohy', muscles: ['quadriceps', 'hamstrings', 'glutes', 'calves'] },
   { key: 'back', label: 'Záda', muscles: ['lats', 'upper_back'] },
   { key: 'chest', label: 'Prsa', muscles: ['chest'] },
-  { key: 'shoulders', label: 'Ramena', muscles: ['lateral_delts', 'rear_delts'] },
+  { key: 'shoulders', label: 'Ramena', muscles: ['front_delts', 'lateral_delts', 'rear_delts'] },
   { key: 'arms', label: 'Paže', muscles: ['biceps', 'triceps'] },
   { key: 'core', label: 'Břicho', muscles: ['abs'] },
 ] as const;

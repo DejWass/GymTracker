@@ -80,10 +80,85 @@ describe('plans', () => {
 
   it('exercise catalog is read-only', async () => {
     const { data } = await alice.client.from('exercises').select('id');
-    expect(data!.length).toBe(17);
+    expect(data!.length).toBe(54);
     expect((await alice.client.from('exercises').insert({ id: 'x', name: 'x', primary_muscle: 'x', weight_convention: 'machine' })).error).not.toBeNull();
     const upd = await alice.client.from('exercises').update({ name: 'x' }).eq('id', 'rdl').select();
     expect(upd.data ?? []).toEqual([]);
+  });
+});
+
+describe('plan editing', () => {
+  const exercise = (id: string, over: Record<string, unknown> = {}) => ({
+    exercise_id: id, sets: 3, reps_min: 8, reps_max: 12, rir_min: 1, rir_max: 2, rest_seconds: 120, superset_key: null, ...over,
+  });
+  const planOf = async (user: TestUser) => {
+    const { data } = await user.client
+      .from('workout_plans')
+      .select('user_id, workout_plan_days(label, position, user_id, workout_plan_exercises(exercise_id, position, sets, rest_seconds, superset_key, user_id))');
+    expect(data).toHaveLength(1);
+    return [...data![0]!.workout_plan_days]
+      .sort((a, b) => a.position - b.position)
+      .map((d) => ({ label: d.label, owner: d.user_id, exercises: [...d.workout_plan_exercises].sort((a, b) => a.position - b.position) }));
+  };
+
+  it('replaces the caller\'s own plan in one go and leaves everybody else\'s alone', async () => {
+    const dana = await createUser('Dana');
+    const before = await planOf(bob);
+    const { error } = await dana.client.rpc('save_plan', {
+      p_days: [
+        { label: ' Push ', exercises: [exercise('bench_press', { sets: 4 }), exercise('db_lateral_raise', { rest_seconds: 0, superset_key: 's1' }), exercise('face_pull', { superset_key: 's1' })] },
+        { label: 'Nohy', exercises: [exercise('back_squat')] },
+      ],
+    });
+    expect(error).toBeNull();
+
+    const saved = await planOf(dana);
+    expect(saved.map((d) => d.label)).toEqual(['Push', 'Nohy']);
+    expect(saved.every((d) => d.owner === dana.id && d.exercises.every((e) => e.user_id === dana.id))).toBe(true);
+    expect(saved[0]!.exercises.map((e) => [e.exercise_id, e.position, e.sets, e.rest_seconds, e.superset_key])).toEqual([
+      ['bench_press', 1, 4, 120, null],
+      ['db_lateral_raise', 2, 3, 0, 's1'],
+      ['face_pull', 3, 3, 120, 's1'],
+    ]);
+    expect(await planOf(bob)).toEqual(before);
+  });
+
+  it('rejects a broken plan as a whole: the old one stays', async () => {
+    const eva = await createUser('Eva');
+    const before = await planOf(eva);
+    const broken = [
+      [],
+      [{ label: 'A', exercises: [] }],
+      [{ label: '', exercises: [exercise('rdl')] }],
+      [{ label: 'A', exercises: [exercise('rdl')] }, { label: 'a', exercises: [exercise('rdl')] }],
+      [{ label: 'A', exercises: [exercise('no_such_exercise')] }],
+      [{ label: 'A', exercises: [exercise('rdl', { sets: 0 })] }],
+      [{ label: 'A', exercises: [exercise('rdl', { reps_min: 12, reps_max: 8 })] }],
+      [{ label: 'A', exercises: [exercise('rdl')] }, { label: 'B', exercises: [exercise('rdl', { rest_seconds: 5000 })] }],
+    ];
+    for (const days of broken) {
+      expect((await eva.client.rpc('save_plan', { p_days: days })).error, JSON.stringify(days)).not.toBeNull();
+    }
+    expect(await planOf(eva)).toEqual(before);
+    expect((await anonClient().rpc('save_plan', { p_days: [{ label: 'A', exercises: [exercise('rdl')] }] })).error).not.toBeNull();
+    expect((await anonClient().rpc('reset_plan')).error).not.toBeNull();
+  });
+
+  it('reset brings back the default plan and logged workouts keep their own prescription', async () => {
+    const filip = await createUser('Filip');
+    const fresh = await planOf(filip);
+    const done = sessionPayload({ completed_at: new Date().toISOString() });
+    expect((await filip.client.rpc('save_session', { p_session: done, p_expected_revision: 0 })).error).toBeNull();
+
+    expect((await filip.client.rpc('save_plan', { p_days: [{ label: 'Jen jedno', exercises: [exercise('deadlift')] }] })).error).toBeNull();
+    expect((await planOf(filip)).map((d) => d.label)).toEqual(['Jen jedno']);
+    const sets = await filip.client.from('workout_sets').select('exercise_id, target_snapshot').eq('session_id', done.id);
+    expect(sets.data).toHaveLength(3);
+    expect(sets.data![0]).toMatchObject({ exercise_id: 'hack_squat', target_snapshot: { reps_min: 8, reps_max: 12 } });
+
+    expect((await filip.client.rpc('reset_plan')).error).toBeNull();
+    const strip = (plan: Awaited<ReturnType<typeof planOf>>) => plan.map((d) => ({ label: d.label, exercises: d.exercises.map((e) => [e.exercise_id, e.sets, e.rest_seconds, e.superset_key]) }));
+    expect(strip(await planOf(filip))).toEqual(strip(fresh));
   });
 });
 

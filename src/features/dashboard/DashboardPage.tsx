@@ -1,6 +1,6 @@
-import { ChevronRight, Dumbbell, Play, SlidersHorizontal } from 'lucide-react';
+import { ChevronRight, Dumbbell, Pencil, Play, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useAsync } from '../../lib/use-async';
 import { Button, ErrorNote } from '../../ui/controls';
 import { Screen } from '../../ui/Screen';
@@ -137,14 +137,14 @@ export function DashboardPage() {
                 </p>
               </section>
 
-              <nav aria-label="Dny plánu" className="grid grid-cols-3 gap-1 rounded-xl bg-zinc-900 p-1">
+              <nav aria-label="Dny plánu" className="grid grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] gap-1 rounded-xl bg-zinc-900 p-1">
                 {plan.days.map((day) => (
                   <button
                     key={day.id}
                     type="button"
                     aria-pressed={day.id === shown?.id}
                     onClick={() => showDay(day.label)}
-                    className="min-h-11 rounded-lg text-base font-semibold text-zinc-400 aria-pressed:bg-zinc-700 aria-pressed:text-zinc-50"
+                    className="min-h-11 min-w-0 truncate rounded-lg px-1 text-base font-semibold text-zinc-400 aria-pressed:bg-zinc-700 aria-pressed:text-zinc-50"
                   >
                     {day.label}
                     <span className="ml-1.5 text-xs font-normal text-zinc-400">{workingSets(day)} sérií</span>
@@ -159,6 +159,11 @@ export function DashboardPage() {
               )}
 
               {shown && <DayExercises day={shown} lastSets={lastSets} />}
+
+              <Link to="/plan" className="mx-auto mt-1 flex min-h-11 w-fit items-center gap-2 rounded-lg px-3 text-sm text-zinc-300 active:bg-zinc-800">
+                <Pencil aria-hidden className="size-4" />
+                Upravit plán
+              </Link>
 
               {/* The start button sits above the tab bar, under the thumb, and never scrolls away. */}
               <div className="h-20" />
