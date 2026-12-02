@@ -46,6 +46,18 @@ async function menuAction(card: Locator, name: string | RegExp) {
   await card.getByRole('button', { name }).click();
 }
 
+const uniqueName = (name: string) => `${name} ${Math.random().toString(36).slice(2, 8)}`;
+
+/** Picks a machine from the shared list in the sheet of the open exercise, adding it first when asked. */
+async function pickMachine(page: Page, card: Locator, name: string, add = false) {
+  await card.getByRole('button', { name: /^Stroj:/ }).click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByLabel('Hledat nebo přidat stroj').fill(name);
+  if (add) await sheet.getByRole('button', { name: `Přidat stroj ${name}` }).click();
+  else await sheet.getByRole('button', { name, exact: true }).click();
+  await expect(card.getByRole('button', { name: `Stroj: ${name}` })).toBeVisible();
+}
+
 async function logFirstPressSet(page: Page, weight: string) {
   const press = page.getByRole('region', { name: 'Low Incline Dumbbell Press' });
   await press.getByLabel('Váha, série 1').fill(weight);
@@ -100,8 +112,9 @@ test('log a workout, survive a reload, finish, and see previous values next time
   await press.getByLabel('Váha, série 2').fill('');
   const row = page.getByRole('region', { name: 'Wide Grip Seated Cable Row' });
   await open(row);
-  await expect(row.getByLabel('Stroj')).toHaveValue('Kladka');
-  await row.getByLabel('Stroj').selectOption('Hammer Strength');
+  await expect(row.getByRole('button', { name: 'Stroj: neuvedeno' })).toBeVisible();
+  const cable = uniqueName('Kladka');
+  await pickMachine(page, row, cable, true);
 
   // Draft and timer survive a reload.
   await expect(page.getByTestId('progress')).toHaveAttribute('data-saved', 'true');
@@ -110,7 +123,7 @@ test('log a workout, survive a reload, finish, and see previous values next time
   await expect(press.getByTestId('set-row').first()).toContainText('22,5 kg × 8');
   await expect(unknownRir).toHaveAttribute('aria-pressed', 'true');
   await open(row);
-  await expect(row.getByLabel('Stroj')).toHaveValue('Hammer Strength');
+  await expect(row.getByRole('button', { name: `Stroj: ${cable}` })).toBeVisible();
   await expect(page.getByTestId('rest-left')).toHaveText(/^2:[45]\d$/);
   await page.getByRole('button', { name: '+30 s' }).click();
   await expect(page.getByTestId('rest-left')).toHaveText(/^3:[12]\d$/);
@@ -374,4 +387,78 @@ test('reorder exercises, log a drop set and end an exercise early', async ({ pag
   // Next time only the working set counts as "last time".
   await page.getByRole('button', { name: 'A', exact: false }).filter({ hasText: 'sérií' }).first().click();
   await expect(page.getByText('Minule 20 kg × 8', { exact: true })).toBeVisible();
+});
+
+test('machines: shared list, favourites first, previous values and progress per machine', async ({ page }) => {
+  await signUp(page);
+  const press = page.getByRole('region', { name: 'Low Incline Dumbbell Press' });
+  const first = uniqueName('Lavice A');
+  const second = uniqueName('Lavice B');
+
+  // First workout on a machine added on the spot.
+  await page.getByRole('button', { name: 'Začít trénink A' }).click();
+  await pickMachine(page, press, first, true);
+  await logFirstPressSet(page, '20');
+  await finish(page);
+
+  // Next time the same machine is preselected together with its numbers.
+  await page.getByRole('button', { name: 'Začít trénink B' }).click();
+  await expect(press.getByRole('button', { name: `Stroj: ${first}` })).toBeVisible();
+  await expect(press.getByTestId('previous')).toContainText(`${first}20 kg × 8`);
+  await expect(press.getByLabel('Váha, série 1')).toHaveAttribute('placeholder', '20');
+
+  // Another machine starts from scratch: numbers from the first one are not offered.
+  await pickMachine(page, press, second, true);
+  await expect(press.getByTestId('first-time')).toBeVisible();
+  await expect(press.getByTestId('previous')).toHaveCount(0);
+  await expect(press.getByLabel('Váha, série 1')).toHaveAttribute('placeholder', '');
+  await expect(press.getByRole('button', { name: 'Hotovo, série 1' })).toBeDisabled();
+  await press.getByLabel('Váha, série 1').fill('30');
+  await press.getByLabel('Opakování, série 1').fill('6');
+  await press.getByRole('button', { name: 'Hotovo, série 1' }).click();
+  await finish(page);
+
+  // Third workout: starts on the last machine; switching back brings the first machine's numbers.
+  await page.getByRole('button', { name: 'Začít trénink C' }).click();
+  await expect(press.getByTestId('previous')).toContainText(`${second}30 kg × 6`);
+  await press.getByRole('button', { name: /^Stroj:/ }).click();
+  const sheet = page.getByRole('dialog');
+  // A favourite goes to the top of the list, right under "no machine".
+  await sheet.getByLabel('Hledat nebo přidat stroj').fill(first);
+  await sheet.getByRole('button', { name: `Oblíbený, ${first}` }).click();
+  await expect(sheet.getByRole('button', { name: `Oblíbený, ${first}` })).toHaveAttribute('aria-pressed', 'true');
+  await sheet.getByLabel('Hledat nebo přidat stroj').fill('');
+  await expect(sheet.getByRole('list', { name: 'Stroje' }).getByRole('listitem').nth(1)).toContainText(first);
+  await sheet.getByRole('button', { name: first, exact: true }).click();
+  await expect(press.getByTestId('previous')).toContainText(`${first}20 kg × 8`);
+  await expect(press.getByLabel('Váha, série 1')).toHaveAttribute('placeholder', '20');
+  await expect(page.getByTestId('progress')).toHaveAttribute('data-saved', 'true');
+  await page.reload();
+  await expect(press.getByRole('button', { name: `Stroj: ${first}` })).toBeVisible();
+  await expect(press.getByTestId('previous')).toContainText(`${first}20 kg × 8`);
+  await page.getByRole('button', { name: 'Zahodit trénink' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Zahodit' }).click();
+
+  // Progress keeps one series per machine.
+  await page.getByRole('link', { name: 'Progres' }).click();
+  const series = page.getByRole('listitem').filter({ hasText: 'Low Incline Dumbbell Press' });
+  await expect(series).toHaveCount(2);
+  await expect(series.filter({ hasText: first })).toContainText('nejlepší 20 × 8');
+  await expect(series.filter({ hasText: second })).toContainText('nejlepší 30 × 6');
+
+  // Management: own machines can be renamed and deleted; history keeps the name.
+  await page.getByRole('link', { name: 'Nastavení' }).click();
+  await page.getByRole('link', { name: /Stroje/ }).click();
+  await page.getByLabel('Hledat nebo přidat stroj').fill(second);
+  await page.getByRole('button', { name: `Přejmenovat ${second}` }).click();
+  const renamed = uniqueName('Lavice C');
+  await page.getByLabel(`Nový název, ${second}`).fill(renamed);
+  await page.getByRole('button', { name: 'Uložit' }).click();
+  await page.getByLabel('Hledat nebo přidat stroj').fill(renamed);
+  await page.getByRole('button', { name: `Smazat ${renamed}` }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Smazat' }).click();
+  await expect(page.getByText('Nic takového v seznamu není.')).toBeVisible();
+  await page.getByRole('link', { name: 'Progres' }).click();
+  await expect(series.filter({ hasText: second })).toContainText('nejlepší 30 × 6');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

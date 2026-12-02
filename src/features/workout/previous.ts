@@ -9,6 +9,7 @@ export interface PreviousRow {
   rir: number | null;
   rirUnknown?: boolean;
   equipment?: string | null;
+  equipmentId?: string | null;
   completedAt: string;
 }
 
@@ -24,7 +25,7 @@ export function previousFromServer(rows: readonly PreviousRow[]): Map<string, Pr
   const result = new Map<string, PreviousSession>();
   for (const row of [...rows].sort((a, b) => a.setNumber - b.setNumber)) {
     const entry = result.get(row.exerciseId) ?? { weightConvention: row.weightConvention, completedAt: row.completedAt, sets: [] };
-    entry.sets.push({ weightKg: row.weightKg, reps: row.reps, rir: row.rir, rirUnknown: row.rirUnknown, equipment: row.equipment });
+    entry.sets.push({ weightKg: row.weightKg, reps: row.reps, rir: row.rir, rirUnknown: row.rirUnknown, equipment: row.equipment, equipmentId: row.equipmentId });
     result.set(row.exerciseId, entry);
   }
   return result;
@@ -37,7 +38,7 @@ export function previousFromPayload(payload: SessionPayload): Map<string, Previo
   for (const set of payload.sets) {
     if (!set.completed || set.warmup || set.drop_set === true) continue;
     const entry = result.get(set.exercise_id) ?? { weightConvention: set.weight_convention, completedAt: payload.completed_at, sets: [] };
-    entry.sets.push({ weightKg: set.weight_kg, reps: set.reps, rir: set.rir, rirUnknown: set.rir_unknown, equipment: set.equipment });
+    entry.sets.push({ weightKg: set.weight_kg, reps: set.reps, rir: set.rir, rirUnknown: set.rir_unknown, equipment: set.equipment, equipmentId: set.equipment_id });
     result.set(set.exercise_id, entry);
   }
   return result;

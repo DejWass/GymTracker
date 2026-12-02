@@ -60,19 +60,19 @@ export function createSupabaseSessionRepository(client: SupabaseClient<Database>
         rir: row.rir,
         rirUnknown: row.rir_unknown,
         equipment: row.equipment,
+        equipmentId: row.equipment_id,
         completedAt: row.completed_at,
       }));
     },
 
     async getCatalog() {
-      const { data, error } = await client.from('exercises').select('id, name, primary_muscle, weight_convention, equipment_options').order('name');
+      const { data, error } = await client.from('exercises').select('id, name, primary_muscle, weight_convention').order('name');
       if (error) throw error;
       return data.map((row) => ({
         id: row.id,
         name: row.name,
         primaryMuscle: row.primary_muscle,
         weightConvention: row.weight_convention as WeightConvention,
-        equipmentOptions: row.equipment_options,
       }));
     },
   };

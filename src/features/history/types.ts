@@ -15,6 +15,8 @@ export interface HistorySet {
   rir: number | null;
   rirUnknown: boolean;
   equipment: string | null;
+  /** Entry in the shared machine list; null for no machine or one that was deleted since. */
+  equipmentId: string | null;
   dropSet: boolean;
   completed: boolean;
   warmup: boolean;

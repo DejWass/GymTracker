@@ -16,8 +16,9 @@ export interface PreviousSet {
   reps: number | null;
   rir: number | null;
   rirUnknown?: boolean;
-  /** Machine the exercise was done on last time. */
+  /** Machine the exercise was done on last time: its name on the day and its entry in the shared list. */
   equipment?: string | null;
+  equipmentId?: string | null;
 }
 
 export interface DraftSet {
@@ -47,9 +48,9 @@ export interface DraftExercise {
   assisted: boolean;
   /** Exercise id from the plan when this one is a substitution. */
   substitutedFrom: string | null;
-  /** Machine used today; starts as the one from last time, otherwise the catalog default. */
+  /** Machine used today; starts as the one from last time. Previous values and the hint belong to it. */
   equipment?: string | null;
-  equipmentOptions?: string[];
+  equipmentId?: string | null;
   /** Ended by the lifter: the card is folded and open sets were dropped. */
   closed?: boolean;
   previous: PreviousSet[];
@@ -80,7 +81,6 @@ export interface CatalogExercise {
   name: string;
   primaryMuscle: string;
   weightConvention: WeightConvention;
-  equipmentOptions?: string[];
 }
 
 export interface SessionSetPayload {
@@ -96,6 +96,7 @@ export interface SessionSetPayload {
   rir: number | null;
   rir_unknown?: boolean;
   equipment?: string | null;
+  equipment_id?: string | null;
   drop_set?: boolean;
   completed: boolean;
   warmup: boolean;

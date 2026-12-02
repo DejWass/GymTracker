@@ -1,5 +1,5 @@
 import { ChevronRight, Dumbbell, Play, SlidersHorizontal } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useAsync } from '../../lib/use-async';
 import { Button, ErrorNote } from '../../ui/controls';
@@ -11,6 +11,7 @@ import type { PlanDay } from '../plans/types';
 import { draftStore } from '../workout/draft-store';
 import { completedSetCount, remainingSetCount } from '../workout/draft';
 import { SyncStatus } from '../sync/SyncStatus';
+import { useOutbox } from '../sync/sync';
 import { getHistory } from '../history/repository';
 import { lastSetsByExercise } from '../progress/stats';
 import { formatPreviousSets } from '../workout/format';
@@ -70,6 +71,18 @@ export function DashboardPage() {
     ]);
     return { plan, last, lastSets: lastSetsByExercise(history.sessions) };
   });
+
+  // A workout leaving the queue has just reached the server. What was loaded in between may have
+  // missed it on both sides (not yet on the server, no longer in the queue), so load again.
+  const queued = useOutbox(userId).length;
+  const lastQueued = useRef(queued);
+  const reload = data.reload;
+  useEffect(() => {
+    if (queued < lastQueued.current) reload();
+    lastQueued.current = queued;
+    // `reload` is a new function on every render; only the queue length matters here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queued]);
 
   return (
     <Screen nav>

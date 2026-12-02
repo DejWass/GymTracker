@@ -156,7 +156,10 @@ export function ProgressPage() {
                         <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-3 py-2 active:bg-zinc-800 [&::-webkit-details-marker]:hidden">
                           <span>
                             <span className="font-medium">{exercise.name}</span>
-                            <span className="block text-xs text-zinc-400">{conventionLabel(exercise.weightConvention)}</span>
+                            <span className="block text-xs text-zinc-400">
+                              {conventionLabel(exercise.weightConvention)}
+                              {exercise.equipment && ` · ${exercise.equipment}`}
+                            </span>
                           </span>
                           <span className="shrink-0 text-right text-sm tabular-nums">
                             <span className="block">nejlepší {setLabel(exercise.best)}</span>
@@ -186,7 +189,7 @@ export function ProgressPage() {
                   ))}
                 </ul>
                 <p className="mt-2 text-xs text-zinc-400">
-                  Odhad 1RM (Epley) jen ze sérií s 1–10 opakováními. Zátěž na strojích není mezi různými stroji srovnatelná.
+                  Odhad 1RM (Epley) jen ze sérií s 1–10 opakováními. Každý stroj má u cviku vlastní řadu, protože zátěž na různých strojích není srovnatelná.
                 </p>
               </section>
             </>

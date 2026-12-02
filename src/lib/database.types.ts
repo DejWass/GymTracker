@@ -45,16 +45,62 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"exercises": {
+                },"equipment": {
                   Row: {
-                    "equipment_options": (string)[],"id": string,"name": string,"primary_muscle": string,"weight_convention": string
+                    "created_at": string,"created_by": string | null,"id": string,"manufacturer": string | null,"name": string,"note": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "equipment_options"?: (string)[],"id": string,"name": string,"primary_muscle": string,"weight_convention": string
+                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"manufacturer"?: string | null,"name": string,"note"?: string | null
                   }
                   Update: {
-                    "equipment_options"?: (string)[],"id"?: string,"name"?: string,"primary_muscle"?: string,"weight_convention"?: string
+                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"manufacturer"?: string | null,"name"?: string,"note"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "equipment_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"equipment_favorites": {
+                  Row: {
+                    "created_at": string,"equipment_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"equipment_id": string,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"equipment_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "equipment_favorites_equipment_id_fkey"
+      columns: ["equipment_id"]
+isOneToOne: false
+      referencedRelation: "equipment"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "equipment_favorites_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"exercises": {
+                  Row: {
+                    "id": string,"name": string,"primary_muscle": string,"weight_convention": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "id": string,"name": string,"primary_muscle": string,"weight_convention": string
+                  }
+                  Update: {
+                    "id"?: string,"name"?: string,"primary_muscle"?: string,"weight_convention"?: string
                   }
                   Relationships: [
                     
@@ -247,17 +293,23 @@ isOneToOne: false
                   ]
                 },"workout_sets": {
                   Row: {
-                    "completed": boolean,"drop_set": boolean,"equipment": string | null,"exercise_id": string,"exercise_name": string,"exercise_position": number,"id": string,"primary_muscle": string,"reps": number | null,"rir": number | null,"rir_unknown": boolean,"session_id": string,"set_number": number,"target_snapshot": NonNullable<Json>,"user_id": string,"warmup": boolean,"weight_convention": string,"weight_kg": number | null
+                    "completed": boolean,"drop_set": boolean,"equipment": string | null,"equipment_id": string | null,"exercise_id": string,"exercise_name": string,"exercise_position": number,"id": string,"primary_muscle": string,"reps": number | null,"rir": number | null,"rir_unknown": boolean,"session_id": string,"set_number": number,"target_snapshot": NonNullable<Json>,"user_id": string,"warmup": boolean,"weight_convention": string,"weight_kg": number | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "completed"?: boolean,"drop_set"?: boolean,"equipment"?: string | null,"exercise_id": string,"exercise_name": string,"exercise_position": number,"id": string,"primary_muscle": string,"reps"?: number | null,"rir"?: number | null,"rir_unknown"?: boolean,"session_id": string,"set_number": number,"target_snapshot"?: NonNullable<Json>,"user_id": string,"warmup"?: boolean,"weight_convention": string,"weight_kg"?: number | null
+                    "completed"?: boolean,"drop_set"?: boolean,"equipment"?: string | null,"equipment_id"?: string | null,"exercise_id": string,"exercise_name": string,"exercise_position": number,"id": string,"primary_muscle": string,"reps"?: number | null,"rir"?: number | null,"rir_unknown"?: boolean,"session_id": string,"set_number": number,"target_snapshot"?: NonNullable<Json>,"user_id": string,"warmup"?: boolean,"weight_convention": string,"weight_kg"?: number | null
                   }
                   Update: {
-                    "completed"?: boolean,"drop_set"?: boolean,"equipment"?: string | null,"exercise_id"?: string,"exercise_name"?: string,"exercise_position"?: number,"id"?: string,"primary_muscle"?: string,"reps"?: number | null,"rir"?: number | null,"rir_unknown"?: boolean,"session_id"?: string,"set_number"?: number,"target_snapshot"?: NonNullable<Json>,"user_id"?: string,"warmup"?: boolean,"weight_convention"?: string,"weight_kg"?: number | null
+                    "completed"?: boolean,"drop_set"?: boolean,"equipment"?: string | null,"equipment_id"?: string | null,"exercise_id"?: string,"exercise_name"?: string,"exercise_position"?: number,"id"?: string,"primary_muscle"?: string,"reps"?: number | null,"rir"?: number | null,"rir_unknown"?: boolean,"session_id"?: string,"set_number"?: number,"target_snapshot"?: NonNullable<Json>,"user_id"?: string,"warmup"?: boolean,"weight_convention"?: string,"weight_kg"?: number | null
                   }
                   Relationships: [
                     {
+      foreignKeyName: "workout_sets_equipment_id_fkey"
+      columns: ["equipment_id"]
+isOneToOne: false
+      referencedRelation: "equipment"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "workout_sets_exercise_id_fkey"
       columns: ["exercise_id"]
 isOneToOne: false
@@ -297,7 +349,7 @@ isOneToOne: false
                            },
 "previous_sets":
 { Args: { "p_exercise_ids": (string)[] }; Returns: {
-              "completed_at": string,"equipment": string,"exercise_id": string,"reps": number,"rir": number,"rir_unknown": boolean,"set_number": number,"weight_convention": string,"weight_kg": number
+              "completed_at": string,"equipment": string,"equipment_id": string,"exercise_id": string,"reps": number,"rir": number,"rir_unknown": boolean,"set_number": number,"weight_convention": string,"weight_kg": number
             }[]
                            },
 "redeem_invite":

@@ -3,6 +3,7 @@ import { useAuth } from './features/auth/auth-context';
 import { SignInPage } from './features/auth/SignInPage';
 import { SignUpPage } from './features/auth/SignUpPage';
 import { DashboardPage } from './features/dashboard/DashboardPage';
+import { EquipmentPage } from './features/equipment/EquipmentPage';
 import { GroupsPage } from './features/groups/GroupsPage';
 import { HistoryPage } from './features/history/HistoryPage';
 import { SessionPage } from './features/history/SessionPage';
@@ -55,6 +56,7 @@ function SignedIn({ userId }: { userId: string }) {
       <Route path="/progres" element={<ProgressPage />} />
       <Route path="/skupina" element={<GroupsPage />} />
       <Route path="/nastaveni" element={<SettingsPage />} />
+      <Route path="/stroje" element={<EquipmentPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
     </>

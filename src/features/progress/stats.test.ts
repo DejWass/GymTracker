@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { applyOutbox, groupByExercise, sessionFromPayload, sessionToPayload } from '../history/model';
 import type { HistorySession, HistorySet } from '../history/types';
 import type { OutboxEntry } from '../sync/types';
-import { epley, exerciseStats, lastSetsByExercise, movedLoad, startOfWeek, suggestionsFor, suggestProgression, weeklySetsByMuscle } from './stats';
+import { epley, exerciseStats, lastOnEquipment, lastSetsByExercise, movedLoad, startOfWeek, suggestionsFor, suggestProgression, weeklySetsByMuscle } from './stats';
 
 let counter = 0;
 const set = (over: Partial<HistorySet> = {}): HistorySet => ({
   id: `set-${++counter}`, exerciseId: 'hack_squat', exerciseName: 'Hack Squat', weightConvention: 'machine',
-  primaryMuscle: 'quadriceps', exercisePosition: 1, setNumber: 1, weightKg: 100, reps: 10, rir: 2, rirUnknown: false, equipment: null, dropSet: false, completed: true, warmup: false,
+  primaryMuscle: 'quadriceps', exercisePosition: 1, setNumber: 1, weightKg: 100, reps: 10, rir: 2, rirUnknown: false, equipment: null, equipmentId: null, dropSet: false, completed: true, warmup: false,
   target: { sets: 3, reps_min: 8, reps_max: 12, rir_min: 2, rir_max: 3, rest_seconds: 180, skipped: false }, ...over,
 });
 const session = (completedAt: string, sets: HistorySet[], over: Partial<HistorySession> = {}): HistorySession => ({
@@ -177,5 +177,46 @@ describe('lastSetsByExercise', () => {
     expect(last.get('hack_squat|machine')).toEqual([{ weightKg: 100, reps: 10, rir: 2 }, { weightKg: 100, reps: 9, rir: 2 }]);
     expect(last.get('rdl|total')).toEqual([{ weightKg: 70, reps: 8, rir: 2 }]);
     expect(last.has('hack_squat|per_hand')).toBe(false);
+  });
+});
+
+describe('per machine', () => {
+  const hammer = { equipment: 'Hammer Strength', equipmentId: 'eq-hammer' };
+  const smith = { equipment: 'Smith', equipmentId: 'eq-smith' };
+  const top = (over: Partial<HistorySet>) => [1, 2, 3].map((n) => set({ setNumber: n, reps: 12, rir: 2, ...over }));
+  const sessions = [
+    session('2026-11-20T10:00:00.000Z', top({ ...hammer, weightKg: 120 })),
+    session('2026-11-24T10:00:00.000Z', [set({ ...smith, weightKg: 80, reps: 9 }), set({ ...smith, setNumber: 2, weightKg: 80, reps: 8, completed: false })]),
+    session('2026-11-27T10:00:00.000Z', [set({ weightKg: 60, reps: 10 })]),
+  ];
+  const squat = { exerciseId: 'hack_squat', weightConvention: 'machine' as const };
+
+  it('finds the last workout on that machine, not the last workout with the exercise', () => {
+    const onHammer = lastOnEquipment(sessions, squat, 'eq-hammer');
+    expect(onHammer.previous.map((s) => [s.weightKg, s.reps])).toEqual([[120, 12], [120, 12], [120, 12]]);
+    expect(onHammer.previous[0]).toMatchObject(hammer);
+    expect(onHammer.suggestion).toEqual({ kind: 'increase', byKg: 2.5 });
+
+    // Only completed sets come back, and an unfinished workout gives no hint.
+    const onSmith = lastOnEquipment(sessions, squat, 'eq-smith');
+    expect(onSmith.previous.map((s) => [s.weightKg, s.reps])).toEqual([[80, 9]]);
+    expect(onSmith.suggestion).toBeNull();
+
+    expect(lastOnEquipment(sessions, squat, null).previous.map((s) => s.weightKg)).toEqual([60]);
+  });
+
+  it('a machine never used for the exercise has no baseline', () => {
+    expect(lastOnEquipment(sessions, squat, 'eq-new')).toEqual({ previous: [], suggestion: null });
+    expect(lastOnEquipment(sessions, { exerciseId: 'rdl', weightConvention: 'total' }, 'eq-hammer')).toEqual({ previous: [], suggestion: null });
+  });
+
+  it('progress keeps one series per machine', () => {
+    const stats = exerciseStats(sessions);
+    expect(stats.map((s) => [s.name, s.equipment, s.best.weightKg])).toEqual([
+      ['Hack Squat', null, 60],
+      ['Hack Squat', 'Hammer Strength', 120],
+      ['Hack Squat', 'Smith', 80],
+    ]);
+    expect(new Set(stats.map((s) => s.key)).size).toBe(3);
   });
 });

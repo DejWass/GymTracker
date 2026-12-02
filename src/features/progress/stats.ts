@@ -36,6 +36,9 @@ export interface ExerciseStats {
   name: string;
   primaryMuscle: string;
   weightConvention: WeightConvention;
+  /** Loads on different machines are not comparable either, so each machine is its own series. Null: no machine. */
+  equipmentId: string | null;
+  equipment: string | null;
   /** Oldest first. */
   trend: TrendPoint[];
   best: TrendPoint;
@@ -59,7 +62,8 @@ export function exerciseStats(sessions: readonly HistorySession[]): ExerciseStat
   for (const session of oldestFirst) {
     const tops = new Map<string, { set: HistorySet; point: TrendPoint }>();
     for (const set of session.sets.filter(counts)) {
-      const key = `${set.exerciseId}|${set.weightConvention}`;
+      const base = `${set.exerciseId}|${set.weightConvention}`;
+      const key = set.equipmentId ? `${base}|${set.equipmentId}` : base;
       const load = movedLoad(set.weightConvention, set.weightKg, session.bodyweightKg);
       const point: TrendPoint = {
         sessionId: session.id,
@@ -77,6 +81,7 @@ export function exerciseStats(sessions: readonly HistorySession[]): ExerciseStat
         entry.trend.push(point);
         entry.best = better(entry.best, point);
         entry.name = set.exerciseName;
+        entry.equipment = set.equipment;
       } else {
         stats.set(key, {
           key,
@@ -84,13 +89,17 @@ export function exerciseStats(sessions: readonly HistorySession[]): ExerciseStat
           name: set.exerciseName,
           primaryMuscle: set.primaryMuscle,
           weightConvention: set.weightConvention,
+          equipmentId: set.equipmentId ?? null,
+          equipment: set.equipment,
           trend: [point],
           best: point,
         });
       }
     }
   }
-  return [...stats.values()].sort((a, b) => a.name.localeCompare(b.name, 'cs'));
+  return [...stats.values()].sort(
+    (a, b) => a.name.localeCompare(b.name, 'cs') || (a.equipment ?? '').localeCompare(b.equipment ?? '', 'cs'),
+  );
 }
 
 /** Monday 00:00 local time of the week containing `date`. */
@@ -184,6 +193,31 @@ export function suggestionsFor(
     }
   }
   return result;
+}
+
+/**
+ * What was done the last time this exercise was performed on this machine (null: without one), and the
+ * hint that follows from it. Empty when the machine is new for the exercise: numbers from another
+ * machine are not a baseline.
+ */
+export function lastOnEquipment(
+  sessions: readonly HistorySession[],
+  exercise: { exerciseId: string; weightConvention: WeightConvention },
+  equipmentId: string | null,
+): { previous: Array<Pick<HistorySet, 'weightKg' | 'reps' | 'rir' | 'rirUnknown' | 'equipment' | 'equipmentId'>>; suggestion: Suggestion | null } {
+  const newestFirst = [...sessions].sort((a, b) => Date.parse(b.completedAt) - Date.parse(a.completedAt));
+  for (const session of newestFirst) {
+    const sets = session.sets.filter(
+      (s) => s.exerciseId === exercise.exerciseId && s.weightConvention === exercise.weightConvention && (s.equipmentId ?? null) === equipmentId,
+    );
+    const done = sets.filter(counts).sort((a, b) => a.setNumber - b.setNumber);
+    if (done.length === 0) continue;
+    return {
+      previous: done.map((s) => ({ weightKg: s.weightKg, reps: s.reps, rir: s.rir, rirUnknown: s.rirUnknown, equipment: s.equipment, equipmentId: s.equipmentId })),
+      suggestion: suggestProgression(sets),
+    };
+  }
+  return { previous: [], suggestion: null };
 }
 
 /**

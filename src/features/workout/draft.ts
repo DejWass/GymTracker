@@ -23,9 +23,17 @@ const emptySet = (id: string, warmup = false): DraftSet => ({
   warmup,
 });
 
-/** The machine from last time, otherwise the first one the catalog offers. */
-const defaultEquipment = (previous: PreviousSet[], options: readonly string[] | undefined): string | null =>
-  previous.find((p) => p.equipment)?.equipment ?? options?.[0] ?? null;
+/** A machine from the shared list, as the draft remembers it. */
+export interface ChosenEquipment {
+  id: string;
+  name: string;
+}
+
+/** The machine from last time: previous values are only comparable on the same one. */
+function lastEquipment(previous: PreviousSet[]): { equipment: string | null; equipmentId: string | null } {
+  const used = previous.find((p) => p.equipment || p.equipmentId);
+  return { equipment: used?.equipment ?? null, equipmentId: used?.equipmentId ?? null };
+}
 
 /** Counts towards the prescribed sets: neither a warm-up nor a drop. */
 export const isWorkingSet = (s: DraftSet) => !s.warmup && s.dropSet !== true;
@@ -61,7 +69,7 @@ export function createDraft(input: {
       const performed =
         adjustment?.kind === 'replace' && adjustment.exercise.id !== e.exerciseId
           ? adjustment.exercise
-          : { id: e.exerciseId, name: e.name, primaryMuscle: e.primaryMuscle, weightConvention: e.weightConvention, equipmentOptions: e.equipmentOptions };
+          : { id: e.exerciseId, name: e.name, primaryMuscle: e.primaryMuscle, weightConvention: e.weightConvention };
       const previous = input.previous.get(performed.id) ?? [];
       return {
         key: input.newId(),
@@ -81,8 +89,7 @@ export function createDraft(input: {
         skipped: adjustment?.kind === 'skip',
         assisted: performed.weightConvention === 'added_load' && isAssisted(previous),
         substitutedFrom: performed.id === e.exerciseId ? null : e.exerciseId,
-        equipment: defaultEquipment(previous, performed.equipmentOptions),
-        equipmentOptions: performed.equipmentOptions ?? [],
+        ...lastEquipment(previous),
         previous,
         suggestion: input.suggestions?.get(performed.id) ?? null,
         sets: Array.from({ length: e.sets }, () => emptySet(input.newId())),
@@ -251,10 +258,35 @@ export function canPostpone(draft: DraftSession, exerciseKey: string): boolean {
   return postponeExercise(draft, exerciseKey).exercises.some((e, i) => e.key !== draft.exercises[i]!.key);
 }
 
-/** Empty text means no machine recorded. */
-export function setEquipment(draft: DraftSession, exerciseKey: string, equipment: string | null): DraftSession {
-  const value = equipment?.trim().slice(0, 80) || null;
-  return mapExercise(draft, exerciseKey, (e) => ({ ...e, equipment: value }));
+/**
+ * Switches the machine (null = none). What was known from last time belonged to the other machine,
+ * so previous values and the hint are cleared until `setPrevious` supplies the ones for this machine.
+ */
+export function setEquipment(draft: DraftSession, exerciseKey: string, equipment: ChosenEquipment | null): DraftSession {
+  const equipmentId = equipment?.id ?? null;
+  const current = draft.exercises.find((e) => e.key === exerciseKey);
+  if (!current) return draft;
+  if ((current.equipmentId ?? null) === equipmentId && (current.equipment ?? null) === (equipment?.name ?? null)) return draft;
+  return mapExercise(draft, exerciseKey, (e) => {
+    const sameMachine = (e.equipmentId ?? null) === equipmentId;
+    return {
+      ...e,
+      equipment: equipment?.name ?? null,
+      equipmentId,
+      previous: sameMachine ? e.previous : [],
+      suggestion: sameMachine ? e.suggestion : null,
+    };
+  });
+}
+
+/** What the lifter did last time on the machine now chosen. Typed values are never touched. */
+export function setPrevious(draft: DraftSession, exerciseKey: string, previous: PreviousSet[], suggestion: Suggestion | null): DraftSession {
+  return mapExercise(draft, exerciseKey, (e) => ({
+    ...e,
+    previous,
+    suggestion,
+    assisted: e.weightConvention === 'added_load' && e.sets.every((s) => s.weightKg === null) ? isAssisted(previous) : e.assisted,
+  }));
 }
 
 export function setAssisted(draft: DraftSession, exerciseKey: string, assisted: boolean): DraftSession {
@@ -282,8 +314,7 @@ export function substituteExercise(
       substitutedFrom: replacement.id === original ? null : original,
       assisted: replacement.weightConvention === 'added_load' && isAssisted(previous),
       skipped: false,
-      equipment: defaultEquipment(previous, replacement.equipmentOptions),
-      equipmentOptions: replacement.equipmentOptions ?? [],
+      ...lastEquipment(previous),
       previous,
       suggestion: null,
       closed: false,
@@ -346,6 +377,7 @@ export function toSessionPayload(draft: DraftSession, completedAt: string | null
           rir: s.rir,
           rir_unknown: s.rirUnknown === true && s.rir === null,
           equipment: e.equipment ?? null,
+          equipment_id: e.equipmentId ?? null,
           drop_set: s.dropSet === true && !s.warmup,
           completed: done,
           warmup: s.warmup,

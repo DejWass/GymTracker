@@ -8,7 +8,9 @@ import { NumberInput } from '../../ui/NumberInput';
 import { muscleLabel } from '../plans/format';
 import type { WeightConvention } from '../plans/types';
 import { INCREMENT_KG } from '../progress/stats';
-import { canComplete, isWorkingSet, previousFor } from './draft';
+import { EquipmentList } from '../equipment/EquipmentList';
+import { Sheet } from '../../ui/ConfirmDialog';
+import { canComplete, isWorkingSet, previousFor, type ChosenEquipment } from './draft';
 import { formatPreviousSets } from './format';
 import type { CatalogExercise, DraftExercise, DraftSet, PreviousSet } from './types';
 
@@ -36,7 +38,7 @@ export interface ExerciseActions {
   toggleSkipped: () => void;
   postpone: () => void;
   setAssisted: (assisted: boolean) => void;
-  setEquipment: (equipment: string | null) => void;
+  setEquipment: (equipment: ChosenEquipment | null) => void;
   move: (direction: -1 | 1) => void;
   finish: () => void;
   reopen: () => void;
@@ -75,7 +77,7 @@ export function ExerciseCard({
   const menu = useRef<HTMLDivElement>(null);
   // The set being edited. Null follows the workout: the first set that is not done yet.
   const [chosenSetId, setChosenSetId] = useState<string | null>(null);
-  const [customEquipment, setCustomEquipment] = useState(false);
+  const [pickingEquipment, setPickingEquipment] = useState(false);
 
   const previousLine = formatPreviousSets(exercise.previous);
   const working = exercise.sets.filter(isWorkingSet);
@@ -84,8 +86,6 @@ export function ExerciseCard({
   const allDone = !exercise.skipped && working.length > 0 && doneWorking.length === working.length;
   const previousEquipment = exercise.previous.find((p) => p.equipment)?.equipment ?? null;
   const equipment = exercise.equipment ?? null;
-  // What was used before stays on offer even when the catalog does not list it.
-  const equipmentOptions = [...new Set([...(exercise.equipmentOptions ?? []), previousEquipment, equipment].filter((o): o is string => !!o))];
   const targetText = `${target.sets} × ${target.repsMin}–${target.repsMax}`;
 
   if (exercise.closed) {
@@ -334,46 +334,38 @@ export function ExerciseCard({
               </p>
             )}
 
-            <div className="flex items-center gap-2">
-              <label htmlFor={`equipment-${exercise.key}`} className="shrink-0 text-xs text-zinc-400">
-                Stroj
-              </label>
-              {customEquipment ? (
-                <input
-                  id={`equipment-${exercise.key}`}
-                  type="text"
-                  maxLength={80}
-                  autoFocus
-                  enterKeyHint="done"
-                  placeholder="Název stroje"
-                  defaultValue={equipment ?? ''}
-                  onBlur={(e) => {
-                    actions.setEquipment(e.target.value);
-                    setCustomEquipment(false);
+            <button
+              type="button"
+              aria-label={`Stroj: ${equipment ?? 'neuvedeno'}`}
+              onClick={() => setPickingEquipment(true)}
+              className="flex min-h-11 w-full items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-950 px-3 text-left active:bg-zinc-800"
+            >
+              <span className="shrink-0 text-xs text-zinc-400">Stroj</span>
+              <span className={`min-w-0 flex-1 truncate ${equipment ? '' : 'text-zinc-400'}`}>{equipment ?? 'Neuvedeno'}</span>
+              <ChevronDown aria-hidden className="size-4 shrink-0 text-zinc-400" />
+            </button>
+            {exercise.equipmentId && !previousLine && (
+              <p className="text-xs text-zinc-400" data-testid="first-time">
+                Na tomhle stroji poprvé: minulé hodnoty z jiného stroje se nepočítají.
+              </p>
+            )}
+            {pickingEquipment && (
+              <Sheet tall label={`Stroj pro ${exercise.name}`} onClose={() => setPickingEquipment(false)}>
+                <div className="flex items-center justify-between gap-3">
+                  <h3 className="font-semibold">Stroj pro {exercise.name}</h3>
+                  <button type="button" className={textButton} onClick={() => setPickingEquipment(false)}>
+                    Zavřít
+                  </button>
+                </div>
+                <EquipmentList
+                  selectedId={exercise.equipmentId ?? null}
+                  onSelect={(chosen) => {
+                    actions.setEquipment(chosen);
+                    setPickingEquipment(false);
                   }}
-                  onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-                  className="min-h-11 w-full min-w-0 rounded-lg border border-zinc-700 bg-zinc-950 px-2 text-base"
                 />
-              ) : (
-                <select
-                  id={`equipment-${exercise.key}`}
-                  value={equipment ?? ''}
-                  onChange={(e) => {
-                    if (e.target.value === '__custom') setCustomEquipment(true);
-                    else actions.setEquipment(e.target.value || null);
-                  }}
-                  className="min-h-11 w-full min-w-0 rounded-lg border border-zinc-700 bg-zinc-950 px-2 text-base"
-                >
-                  <option value="">Neuvedeno</option>
-                  {equipmentOptions.map((option) => (
-                    <option key={option} value={option}>
-                      {option}
-                    </option>
-                  ))}
-                  <option value="__custom">Jiný…</option>
-                </select>
-              )}
-            </div>
+              </Sheet>
+            )}
 
             {exercise.weightConvention === 'added_load' && (
               <div role="group" aria-label="Typ zátěže" className="grid grid-cols-2 gap-1">

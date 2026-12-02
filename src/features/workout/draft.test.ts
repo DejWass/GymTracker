@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { PlanDay, PlanExercise } from '../plans/types';
 import {
   addDropSet, addSet, canComplete, exerciseBlocks, finishExercise, moveExercise, reopenExercise, toggleDropSet, canPostpone, clearTimer, completedSetCount, createDraft, extendTimer, previousFor, remainingSeconds,
-  postponeExercise, remainingSetCount, removeSet, setAssisted, setEquipment, substituteExercise, toggleSetCompleted, toggleSkipped, toSessionPayload,
+  postponeExercise, remainingSetCount, removeSet, setAssisted, setEquipment, setPrevious, substituteExercise, toggleSetCompleted, toggleSkipped, toSessionPayload,
   updateSet,
 } from './draft';
 import { pickPrevious, previousFromPayload, previousFromServer } from './previous';
@@ -255,28 +255,52 @@ describe('drop sets, ending and moving exercises', () => {
 });
 
 describe('RIR unknown and equipment', () => {
-  const withMachines: PlanDay = { ...day, exercises: [planExercise({ equipmentOptions: ['Hack squat', 'Smith'] })] };
+  const single: PlanDay = { ...day, exercises: [planExercise({})] };
   const start = (previous: PreviousSet[] = []) =>
-    createDraft({ id: 's', userId: 'u', day: withMachines, startedAt: '2026-12-01T10:00:00.000Z', previous: new Map([['hack_squat', previous]]), newId: () => crypto.randomUUID() });
+    createDraft({ id: 's', userId: 'u', day: single, startedAt: '2026-12-01T10:00:00.000Z', previous: new Map([['hack_squat', previous]]), newId: () => crypto.randomUUID() });
+  const smith = { id: 'eq-smith', name: 'Smith' };
+  const hammer = { id: 'eq-hammer', name: 'Hammer Strength' };
 
-  it('defaults to the catalog machine, or the one used last time', () => {
-    expect(start().exercises[0]!.equipment).toBe('Hack squat');
-    expect(start([{ weightKg: 100, reps: 10, rir: 2, equipment: 'Hammer Strength' }]).exercises[0]!.equipment).toBe('Hammer Strength');
-    expect(build().exercises[0]!.equipment).toBeNull();
+  it('starts on the machine used last time, or on none', () => {
+    expect(start().exercises[0]).toMatchObject({ equipment: null, equipmentId: null });
+    expect(start([{ weightKg: 100, reps: 10, rir: 2, equipment: 'Hammer Strength', equipmentId: 'eq-hammer' }]).exercises[0])
+      .toMatchObject({ equipment: 'Hammer Strength', equipmentId: 'eq-hammer' });
   });
 
   it('saves the chosen machine and "I do not know" on every set', () => {
     let draft = start();
     const squat = draft.exercises[0]!;
-    draft = setEquipment(draft, squat.key, '  Smith ');
+    draft = setEquipment(draft, squat.key, smith);
     draft = updateSet(draft, squat.key, squat.sets[0]!.id, { weightKg: 100, reps: 10, rir: null, rirUnknown: true });
     draft = updateSet(draft, squat.key, squat.sets[1]!.id, { rir: 2, rirUnknown: false });
     const payload = toSessionPayload(draft, null, 'm');
-    expect(payload.sets[0]).toMatchObject({ rir: null, rir_unknown: true, equipment: 'Smith' });
-    expect(payload.sets[1]).toMatchObject({ rir: 2, rir_unknown: false, equipment: 'Smith' });
-    expect(toSessionPayload(setEquipment(draft, squat.key, ' '), null, 'm').sets[0]!.equipment).toBeNull();
+    expect(payload.sets[0]).toMatchObject({ rir: null, rir_unknown: true, equipment: 'Smith', equipment_id: 'eq-smith' });
+    expect(payload.sets[1]).toMatchObject({ rir: 2, rir_unknown: false, equipment: 'Smith', equipment_id: 'eq-smith' });
+    expect(toSessionPayload(setEquipment(draft, squat.key, null), null, 'm').sets[0]).toMatchObject({ equipment: null, equipment_id: null });
     expect(previousFromPayload(toSessionPayload(toggleSetCompleted(draft, squat.key, squat.sets[0]!.id, NOW), '2026-12-01T11:00:00.000Z', 'm')).get('hack_squat')!.sets[0])
-      .toMatchObject({ rirUnknown: true, equipment: 'Smith' });
+      .toMatchObject({ rirUnknown: true, equipment: 'Smith', equipmentId: 'eq-smith' });
+  });
+
+  it('switching the machine drops the other machine\'s numbers until its own arrive', () => {
+    const previous: PreviousSet[] = [{ weightKg: 100, reps: 10, rir: 2, equipment: 'Hammer Strength', equipmentId: 'eq-hammer' }];
+    let draft = start(previous);
+    const squat = draft.exercises[0]!;
+    draft = { ...draft, exercises: [{ ...squat, suggestion: { kind: 'increase', byKg: 2.5 } }] };
+    draft = updateSet(draft, squat.key, squat.sets[0]!.id, { weightKg: 60, reps: 12 });
+
+    // Choosing the same machine again changes nothing.
+    expect(setEquipment(draft, squat.key, hammer)).toBe(draft);
+
+    const switched = setEquipment(draft, squat.key, smith);
+    expect(switched.exercises[0]).toMatchObject({ equipment: 'Smith', equipmentId: 'eq-smith', previous: [], suggestion: null });
+    expect(previousFor(switched.exercises[0]!, squat.sets[1]!.id)).toBeNull();
+    // What was already typed stays.
+    expect(switched.exercises[0]!.sets[0]).toMatchObject({ weightKg: 60, reps: 12 });
+
+    const onSmith: PreviousSet[] = [{ weightKg: 80, reps: 9, rir: 2, equipment: 'Smith', equipmentId: 'eq-smith' }];
+    const loaded = setPrevious(switched, squat.key, onSmith, null);
+    expect(previousFor(loaded.exercises[0]!, squat.sets[1]!.id)).toMatchObject({ weightKg: 80, reps: 9 });
+    expect(loaded.exercises[0]!.sets[0]).toMatchObject({ weightKg: 60, reps: 12 });
   });
 });
 
@@ -335,7 +359,7 @@ describe('previous values', () => {
     const previous = previousFromPayload(toSessionPayload(draft, '2026-12-01T11:00:00.000Z', 'm'));
     expect([...previous.keys()]).toEqual(['hack_squat']);
     expect(previous.get('hack_squat')).toEqual({
-      weightConvention: 'machine', completedAt: '2026-12-01T11:00:00.000Z', sets: [{ weightKg: 100, reps: 10, rir: null, rirUnknown: false, equipment: null }],
+      weightConvention: 'machine', completedAt: '2026-12-01T11:00:00.000Z', sets: [{ weightKg: 100, reps: 10, rir: null, rirUnknown: false, equipment: null, equipmentId: null }],
     });
   });
 

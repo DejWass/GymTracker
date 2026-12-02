@@ -125,11 +125,8 @@ Startovní `migration.sql` ze zadání se nikdy nespouštěla. Platná je
 - **RIR „nevím".** U série jde místo čísla zvolit „?" (zkusil jsem, nevím, kolik by ještě šlo).
   Ukládá se jako `workout_sets.rir_unknown`, `rir` zůstává prázdné. Návrh progrese takovou
   sérii bere jako sérii bez RIR, tedy nic nenavrhne.
-- **Stroj u cviku.** `workout_sets.equipment` je volný text (do 80 znaků), stejný pro všechny
-  série cviku v tréninku. Nabídka je v `exercises.equipment_options`, první položka je výchozí;
-  jakmile člen něco použije, příště se předvyplní to. Vlastní název přes „Jiný…".
-  Seznam strojů v katalogu je odhad, ne inventář konkrétní posilovny.
-  Minulé hodnoty ani návrh progrese stroje nerozlišují (váhy na různých strojích nejsou srovnatelné).
+- **Stroj u cviku.** Původně volný text s nabídkou v katalogu; nahrazeno společným seznamem strojů,
+  viz „Stroje" níže.
 - Do katalogu přidán `seated_cable_fly`.
 
 - **Shazovačka.** `workout_sets.drop_set`: řádek navazující na sérii nad ním s menší vahou a bez
@@ -166,6 +163,28 @@ Beze změny dat a pravidel, jen jak se to ovládá.
 - **Historie** ukazuje u tréninku počet cviků a délku (jen když vychází na 5 až 300 minut, jinak
   jde o import nebo pozdní uložení). Export je vedlejší akce pod seznamem.
 - **Nastavení:** smazání účtu je oddělené od odhlášení a červeně orámované.
+
+## Stroje (2026-12-02)
+
+- **Jeden společný seznam** (`equipment`) pro všechny přihlášené. Přidat stroj může kdokoli, přejmenovat
+  a smazat jen ten, kdo ho přidal. Názvy jsou jedinečné bez ohledu na velikost písmen.
+- **Oblíbené jsou osobní** (`equipment_favorites`) a ve výběru jsou první, zbytek je podle abecedy.
+- **Série nese odkaz na stroj i jeho název** (`workout_sets.equipment_id` a `equipment`). Smazání stroje
+  historii nemaže: odkaz zmizí, název zůstane. Neznámý odkaz při ukládání (stroj smazaný, zatímco
+  trénink čekal ve frontě) se uloží jako „bez odkazu" a uložení neselže.
+- **Čísla se srovnávají jen na stejném stroji.** Trénink začíná na stroji z minula s jeho hodnotami.
+  Po přepnutí stroje se minulé hodnoty i návrh progrese vezmou z posledního tréninku na tom stroji;
+  na novém stroji není nic a nic se nenavrhuje. Hledá se v historii uložené v telefonu
+  (posledních 60 tréninků), takže to funguje i bez připojení.
+- **Progres má u cviku zvláštní řadu pro každý stroj.**
+- **Přidání stroje, oblíbené a úpravy potřebují připojení.** Výběr z už načteného seznamu jde i offline.
+- **Nabídka strojů u cviků z katalogu (`exercises.equipment_options`) je zrušená**, byl to odhad.
+  Dříve zapsané názvy migrace převedla na položky seznamu.
+- **Záměrně malé.** Tabulka má navíc jen nepovinné `manufacturer` a `note`. Výrobci, modely, posilovny,
+  počáteční odpor, svalová taxonomie nebo import se dají přidat později jako sloupce a tabulky
+  navázané na `equipment.id`, bez zásahu do zapsaných sérií.
+- Stroj se k cviku neváže: u každého cviku se nabízí celý seznam.
+- Přehled se po odeslání tréninku z fronty sám načte znovu (dřív mohl zůstat bez čerstvých hodnot).
 
 ## Otevřené
 

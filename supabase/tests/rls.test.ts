@@ -48,7 +48,7 @@ describe('new user', () => {
 describe('anonymous access', () => {
   it('cannot read tables or call RPCs', async () => {
     const anon = anonClient();
-    for (const table of ['profiles', 'exercises', 'workout_sessions', 'groups', 'group_invites']) {
+    for (const table of ['profiles', 'exercises', 'workout_sessions', 'groups', 'group_invites', 'equipment', 'equipment_favorites']) {
       const { data } = await anon.from(table).select('*').limit(1);
       expect(Array.isArray(data) && data.length > 0, table).toBe(false);
     }
@@ -173,6 +173,79 @@ describe('session delete', () => {
     await bob.client.rpc('delete_session', { p_id: mine.id, p_expected_revision: null as unknown as number });
     expect((await alice.client.from('workout_sessions').select('id').eq('id', mine.id)).data).toHaveLength(1);
     expect((await bob.client.from('deleted_sessions').select('id')).data).toEqual([]);
+  });
+});
+
+describe('equipment', () => {
+  const unique = (name: string) => `${name} ${randomUUID().slice(0, 8)}`;
+
+  it('is one list for everybody; only the member who added a machine can change or delete it', async () => {
+    const name = unique('Hammer Incline');
+    const added = await alice.client.from('equipment').insert({ name, created_by: alice.id }).select().single();
+    expect(added.error).toBeNull();
+    const id = added.data!.id as string;
+
+    // Readable by any signed-in member, including one outside every group.
+    const seen = await carol.client.from('equipment').select('name').eq('id', id);
+    expect(seen.data).toEqual([{ name }]);
+
+    // Nobody can add in someone else's name, and names are unique whatever the case.
+    expect((await bob.client.from('equipment').insert({ name: unique('Fake'), created_by: alice.id })).error).not.toBeNull();
+    expect((await bob.client.from('equipment').insert({ name: name.toUpperCase(), created_by: bob.id })).error?.code).toBe('23505');
+    expect((await bob.client.from('equipment').insert({ name: ' padded ', created_by: bob.id })).error).not.toBeNull();
+
+    // Others cannot rename or delete it; the author cannot hand it over.
+    expect((await bob.client.from('equipment').update({ name: unique('Stolen') }).eq('id', id).select()).data ?? []).toEqual([]);
+    expect((await bob.client.from('equipment').delete().eq('id', id).select()).data ?? []).toEqual([]);
+    expect((await alice.client.from('equipment').update({ created_by: bob.id }).eq('id', id)).error).not.toBeNull();
+    const renamed = unique('Hammer Incline Press');
+    expect((await alice.client.from('equipment').update({ name: renamed, manufacturer: 'Hammer Strength' }).eq('id', id).select()).data).toHaveLength(1);
+    expect((await carol.client.from('equipment').select('name, manufacturer').eq('id', id)).data).toEqual([{ name: renamed, manufacturer: 'Hammer Strength' }]);
+  });
+
+  it('favourites are personal', async () => {
+    const machine = await alice.client.from('equipment').insert({ name: unique('Smith'), created_by: alice.id }).select().single();
+    const id = machine.data!.id as string;
+    expect((await bob.client.from('equipment_favorites').insert({ user_id: bob.id, equipment_id: id })).error).toBeNull();
+    expect((await bob.client.from('equipment_favorites').insert({ user_id: alice.id, equipment_id: id })).error).not.toBeNull();
+    expect((await alice.client.from('equipment_favorites').select('equipment_id').eq('equipment_id', id)).data).toEqual([]);
+    expect((await bob.client.from('equipment_favorites').select('equipment_id').eq('equipment_id', id)).data).toHaveLength(1);
+    // Deleting the machine takes the stars with it.
+    expect((await alice.client.from('equipment').delete().eq('id', id).select()).data).toHaveLength(1);
+    expect((await bob.client.from('equipment_favorites').select('equipment_id').eq('equipment_id', id)).data).toEqual([]);
+  });
+
+  it('sets link to the machine, survive its deletion and tolerate an id that no longer exists', async () => {
+    const gina = await createUser('Gina');
+    const name = unique('Hack');
+    const machine = await gina.client.from('equipment').insert({ name, created_by: gina.id }).select().single();
+    const id = machine.data!.id as string;
+
+    const done = sessionPayload({ completed_at: new Date().toISOString() });
+    done.sets.forEach((s) => Object.assign(s, { equipment: name, equipment_id: id }));
+    // A machine deleted while the workout waited in the phone's queue.
+    Object.assign(done.sets[2]!, { equipment: 'Gone', equipment_id: randomUUID() });
+    const saved = await gina.client.rpc('save_session', { p_session: done, p_expected_revision: 0 });
+    expect(saved.error).toBeNull();
+
+    const sets = () => gina.client.from('workout_sets').select('set_number, equipment, equipment_id').eq('session_id', done.id).order('set_number');
+    expect((await sets()).data).toEqual([
+      { set_number: 1, equipment: name, equipment_id: id },
+      { set_number: 2, equipment: name, equipment_id: id },
+      { set_number: 3, equipment: 'Gone', equipment_id: null },
+    ]);
+    const previous = await gina.client.rpc('previous_sets', { p_exercise_ids: ['hack_squat'] });
+    expect(previous.data![0]).toMatchObject({ equipment: name, equipment_id: id });
+
+    // History keeps the name; only the link goes.
+    expect((await gina.client.from('equipment').delete().eq('id', id).select()).data).toHaveLength(1);
+    expect((await sets()).data![0]).toEqual({ set_number: 1, equipment: name, equipment_id: null });
+
+    // The account can still be deleted while its machines stay for the others.
+    const kept = await gina.client.from('equipment').insert({ name: unique('Stays'), created_by: gina.id }).select().single();
+    expect((await gina.client.rpc('delete_my_account')).error).toBeNull();
+    const after = await alice.client.from('equipment').select('created_by').eq('id', kept.data!.id);
+    expect(after.data).toEqual([{ created_by: null }]);
   });
 });
 

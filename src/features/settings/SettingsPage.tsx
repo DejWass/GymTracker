@@ -2,7 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { clearUserData } from '../../lib/local-db';
 import { supabase } from '../../lib/supabase';
 import { useAsync } from '../../lib/use-async';
-import { LogOut } from 'lucide-react';
+import { ChevronRight, LogOut } from 'lucide-react';
+import { Link } from 'react-router';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { Button, ErrorNote, Field } from '../../ui/controls';
 import { Screen } from '../../ui/Screen';
@@ -143,6 +144,17 @@ export function SettingsPage() {
             Změnit heslo
           </Button>
         </form>
+
+        <Link
+          to="/stroje"
+          className="flex min-h-14 items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-900 px-3 active:bg-zinc-800"
+        >
+          <span className="flex-1">
+            <span className="block font-semibold">Stroje</span>
+            <span className="block text-xs text-zinc-400">Společný seznam, tvoje oblíbené</span>
+          </span>
+          <ChevronRight aria-hidden className="size-5 text-zinc-600" />
+        </Link>
 
         <section aria-label="Odhlášení" className="space-y-2 rounded-xl border border-zinc-800 bg-zinc-900 p-3">
           <ErrorNote>{signOutError}</ErrorNote>

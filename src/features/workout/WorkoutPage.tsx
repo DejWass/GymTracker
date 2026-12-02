@@ -9,12 +9,14 @@ import { Button, ErrorNote } from '../../ui/controls';
 import { Screen } from '../../ui/Screen';
 import { useUserId } from '../auth/auth-context';
 import {
-  addDropSet, addSet, canPostpone, clearTimer, completedSetCount, extendTimer, postponeExercise, remainingSetCount, removeSet, setAssisted, setBodyweight, setEquipment, exerciseBlocks, finishExercise, moveExercise, reopenExercise, toggleDropSet, substituteExercise,
+  addDropSet, addSet, canPostpone, clearTimer, completedSetCount, extendTimer, postponeExercise, remainingSetCount, removeSet, setAssisted, setBodyweight, setEquipment, setPrevious, exerciseBlocks, type ChosenEquipment, finishExercise, moveExercise, reopenExercise, toggleDropSet, substituteExercise,
   toggleSetCompleted, toggleSkipped, updateSet,
 } from './draft';
 import { draftStore } from './draft-store';
 import { ExerciseCard } from './ExerciseCard';
 import { RestTimerBar } from './RestTimerBar';
+import { getHistory } from '../history/repository';
+import { lastOnEquipment } from '../progress/stats';
 import { syncEngine } from '../sync/sync';
 import { finishWorkout } from './finish-workout';
 import { sessionRepository } from './session-repository';
@@ -158,6 +160,29 @@ function Workout({ initial }: { initial: DraftSession }) {
     change((d) => substituteExercise(d, exerciseKey, replacement, previous.get(replacement.id) ?? []));
   }
 
+  /**
+   * Numbers are only comparable on the same machine, so switching it swaps the previous values and
+   * the hint for the ones from the last workout on that machine (from the history kept in the phone).
+   */
+  async function chooseEquipment(exerciseKey: string, equipment: ChosenEquipment | null) {
+    change((d) => setEquipment(d, exerciseKey, equipment));
+    const exercise = latest.current.exercises.find((e) => e.key === exerciseKey);
+    if (!exercise) return;
+    const equipmentId = equipment?.id ?? null;
+    try {
+      const { sessions } = await getHistory(draft.userId);
+      const last = lastOnEquipment(sessions, exercise, equipmentId);
+      change((d) => {
+        const now = d.exercises.find((e) => e.key === exerciseKey);
+        // The lifter may have switched again, or replaced the exercise, while this was loading.
+        const stillWanted = now && now.exerciseId === exercise.exerciseId && (now.equipmentId ?? null) === equipmentId;
+        return stillWanted ? setPrevious(d, exerciseKey, last.previous, last.suggestion) : d;
+      });
+    } catch (error) {
+      console.warn('Previous values for this machine are unavailable', error);
+    }
+  }
+
   // Finishing is local and instant; the queue delivers it and the dashboard shows its state.
   async function finish() {
     setPanel('none');
@@ -266,7 +291,7 @@ function Workout({ initial }: { initial: DraftSession }) {
               },
               postpone: () => change((d) => postponeExercise(d, exercise.key)),
               setAssisted: (assisted) => change((d) => setAssisted(d, exercise.key, assisted)),
-              setEquipment: (equipment) => change((d) => setEquipment(d, exercise.key, equipment)),
+              setEquipment: (equipment) => void chooseEquipment(exercise.key, equipment),
               move: (direction) => {
                 change((d) => moveExercise(d, exercise.key, direction));
                 scrollToExercise(exercise.key);

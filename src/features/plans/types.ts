@@ -14,8 +14,6 @@ export interface PlanExercise {
   rirMax: number;
   restSeconds: number;
   supersetKey: string | null;
-  /** Machines this exercise is usually done on; the first one is the default. */
-  equipmentOptions?: string[];
 }
 
 export interface PlanDay {
