@@ -7,6 +7,7 @@ import { formatNumber, parseDecimal, parseInteger } from '../../lib/numbers';
 import { NumberInput } from '../../ui/NumberInput';
 import { muscleLabel } from '../plans/format';
 import type { WeightConvention } from '../plans/types';
+import { INCREMENT_KG } from '../progress/stats';
 import { canComplete, isWorkingSet, previousFor } from './draft';
 import { formatPreviousSets } from './format';
 import type { CatalogExercise, DraftExercise, DraftSet, PreviousSet } from './types';
@@ -17,9 +18,6 @@ const weightHeading: Record<WeightConvention, string> = {
   machine: 'kg stroj',
   added_load: 'kg',
 };
-
-/** Dumbbells usually go up by a kilo per hand, everything else by a small plate. */
-const weightStep = (convention: WeightConvention) => (convention === 'per_hand' ? 1 : 2.5);
 
 const rirChoices = [0, 1, 2, 3, 4, 5];
 
@@ -485,7 +483,8 @@ interface ActiveSetProps {
 
 /** The one set being logged: thumb-sized steppers, RIR on one tap, one big button to tick it off. */
 function ActiveSet({ exercise, set, name, drop, canDrop, previous, actions, onDone }: ActiveSetProps) {
-  const step = weightStep(exercise.weightConvention);
+  // The stepper moves by the same increment the progression hint suggests; any other value can be typed.
+  const step = INCREMENT_KG[exercise.weightConvention];
   const completable = canComplete(exercise, set);
 
   // Stepping from an empty field starts at last time's value, so one tap means "a bit more than last time".

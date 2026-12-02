@@ -61,7 +61,7 @@ Startovní `migration.sql` ze zadání se nikdy nespouštěla. Platná je
 - **Odhad 1RM (Epley) jen pro 1–10 opakování.** U shybů jen se zadanou tělesnou váhou.
 - **Doporučení progrese** jen když poslední trénink splnil všechny předepsané série na horní
   hranici opakování s RIR aspoň na předepsaném minimu. Krok je zatím pevný
-  (jednoručky 2 kg, ostatní 2,5 kg), uživatel ho nenastaví. Zapsané hodnoty nikdy nemění.
+  (2,5 kg pro všechny typy zátěže včetně jednoruček, upřesněno 2026-12-02), uživatel ho nenastaví. Zapsané hodnoty nikdy nemění.
 - **Objem se počítá jen přímý** (série na hlavní partii cviku). Odhad nepřímého objemu ze
   specifikace (násobek 0,5) není implementovaný.
 
@@ -147,9 +147,8 @@ Beze změny dat a pravidel, jen jak se to ovládá.
 - **Trénink je harmonika.** Rozbalený je jeden cvik, ostatní jsou řádky se stavem. Který cvik je
   rozbalený, se nikam neukládá; po načtení je to první cvik s nedokončenou sérií. V supersetu se po
   odškrtnutí série rozbalí druhý cvik dvojice.
-- **Zapisuje se jedna série naráz.** Aktivní série má krokovače (jednoručky po 1 kg, ostatní po
-  2,5 kg, opakování po 1), RIR jako tlačítka 0–5 a „?" a jedno velké Hotovo. Krok z prázdného pole
-  vychází z minulé hodnoty. Ostatní série jsou řádky; klepnutím se série otevře k úpravě.
+- **Zapisuje se jedna série naráz.** Aktivní série má krokovače (váha po 2,5 kg, stejný krok jako návrh progrese; opakování po 1), RIR jako tlačítka 0–5 a „?" a jedno velké Hotovo. Krok z prázdného pole
+  vychází z minulé hodnoty. Jinou váhu jde napsat ručně, i s desetinnými místy (22,5 nebo 21,3). Ostatní série jsou řádky; klepnutím se série otevře k úpravě.
   RIR 6–10 jde dál zapsat jen při úpravě tréninku v Historii.
 - **Méně časté akce jsou v nabídce „…"** (později, nahradit, přeskočit, posun, zahřívací série,
   odebrání série). Je to nativní `popover`, takže ho zavře i gesto zpět nebo klepnutí vedle.

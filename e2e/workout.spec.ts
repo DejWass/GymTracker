@@ -91,6 +91,13 @@ test('log a workout, survive a reload, finish, and see previous values next time
   await press.getByRole('button', { name: 'Přidat opakování (série 2)' }).click();
   await expect(press.getByLabel('Opakování, série 2')).toHaveValue('6');
   await press.getByLabel('Opakování, série 2').fill('');
+  // A weight typed to one decimal place is kept as typed; the stepper carries on from it by 2,5 kg.
+  await press.getByLabel('Váha, série 2').fill('21,3');
+  await press.getByRole('button', { name: 'Přidat váhu (série 2)' }).click();
+  await expect(press.getByLabel('Váha, série 2')).toHaveValue('23,8');
+  await press.getByRole('button', { name: 'Ubrat váhu (série 2)' }).click();
+  await expect(press.getByLabel('Váha, série 2')).toHaveValue('21,3');
+  await press.getByLabel('Váha, série 2').fill('');
   const row = page.getByRole('region', { name: 'Wide Grip Seated Cable Row' });
   await open(row);
   await expect(row.getByLabel('Stroj')).toHaveValue('Kladka');

@@ -81,7 +81,7 @@ test('history, progress, progression hint, edit, export and delete', async ({ pa
   // The plan list shows last time's numbers for exercises that have any.
   await expect(page.getByTestId('last-time').first()).toHaveText('Minule 20 kg × 8 / 8 / 8');
   await page.getByRole('button', { name: 'Začít trénink B' }).click();
-  await expect(press.getByTestId('suggestion')).toHaveText('Minule všechny série na horní hranici. Zkus přidat 2 kg.');
+  await expect(press.getByTestId('suggestion')).toHaveText('Minule všechny série na horní hranici. Zkus přidat 2,5 kg.');
   await pullUps.getByTestId('exercise-toggle').click();
   await expect(pullUps.getByTestId('previous')).toBeVisible();
   await expect(pullUps.getByTestId('suggestion')).toHaveCount(0);

@@ -100,7 +100,7 @@ describe('progression', () => {
   it('suggests the smallest step when every prescribed set hit the top with enough RIR', () => {
     expect(suggestProgression(top())).toEqual({ kind: 'increase', byKg: 2.5 });
     expect(suggestProgression([set({ warmup: true, reps: 5, rir: null }), ...top()])).toEqual({ kind: 'increase', byKg: 2.5 });
-    expect(suggestProgression(top().map((s) => ({ ...s, weightConvention: 'per_hand' as const })))).toEqual({ kind: 'increase', byKg: 2 });
+    expect(suggestProgression(top().map((s) => ({ ...s, weightConvention: 'per_hand' as const })))).toEqual({ kind: 'increase', byKg: 2.5 });
   });
 
   it('stays silent when anything is missing or short', () => {

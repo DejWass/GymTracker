@@ -136,7 +136,7 @@ export function weeklySetsByMuscle(sessions: readonly HistorySession[], now: Dat
 
 /** Smallest step per convention. Not yet configurable by the user. */
 export const INCREMENT_KG: Record<WeightConvention, number> = {
-  per_hand: 2,
+  per_hand: 2.5,
   total: 2.5,
   machine: 2.5,
   added_load: 2.5,
