@@ -1,0 +1,35 @@
+import type { WeightConvention } from '../plans/types';
+
+export type TargetSnapshot = Record<string, string | number | boolean | null>;
+
+export interface HistorySet {
+  id: string;
+  exerciseId: string;
+  exerciseName: string;
+  weightConvention: WeightConvention;
+  primaryMuscle: string;
+  exercisePosition: number;
+  setNumber: number;
+  weightKg: number | null;
+  reps: number | null;
+  rir: number | null;
+  rirUnknown: boolean;
+  equipment: string | null;
+  dropSet: boolean;
+  completed: boolean;
+  warmup: boolean;
+  target: TargetSnapshot;
+}
+
+export interface HistorySession {
+  id: string;
+  dayLabel: string;
+  startedAt: string;
+  completedAt: string;
+  bodyweightKg: number | null;
+  /** Server revision this copy is based on (0 = never on the server). */
+  revision: number;
+  /** True while a save of this session is still waiting in the queue. */
+  pending: boolean;
+  sets: HistorySet[];
+}

@@ -1,0 +1,17 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+html {
+  color-scheme: dark;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  @apply bg-zinc-950 text-zinc-100 antialiased;
+  overscroll-behavior-y: none;
+}
+
+:focus-visible {
+  @apply outline-2 outline-offset-2 outline-emerald-400;
+}

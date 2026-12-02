@@ -1,0 +1,318 @@
+import { useRef, useState } from 'react';
+import { Navigate, useNavigate } from 'react-router';
+import { parseDecimal } from '../../lib/numbers';
+import { useAsync } from '../../lib/use-async';
+import { NumberInput } from '../../ui/NumberInput';
+import { Button, ErrorNote } from '../../ui/controls';
+import { Screen } from '../../ui/Screen';
+import { useUserId } from '../auth/auth-context';
+import {
+  addDropSet, addSet, canPostpone, clearTimer, completedSetCount, extendTimer, postponeExercise, remainingSetCount, removeSet, setAssisted, setBodyweight, setEquipment, exerciseBlocks, finishExercise, moveExercise, reopenExercise, toggleDropSet, substituteExercise,
+  toggleSetCompleted, toggleSkipped, updateSet,
+} from './draft';
+import { draftStore } from './draft-store';
+import { ExerciseCard } from './ExerciseCard';
+import { RestTimerBar } from './RestTimerBar';
+import { syncEngine } from '../sync/sync';
+import { finishWorkout } from './finish-workout';
+import { sessionRepository } from './session-repository';
+import { loadPrevious } from './start-workout';
+import type { CatalogExercise, DraftSession } from './types';
+
+export function WorkoutPage() {
+  const userId = useUserId();
+  const stored = useAsync(userId, () => draftStore.get(userId));
+
+  if (stored.status === 'loading') {
+    return (
+      <Screen>
+        <p role="status" className="pt-16 text-center text-zinc-400">
+          Načítám trénink…
+        </p>
+      </Screen>
+    );
+  }
+  if (stored.status === 'error') {
+    return (
+      <Screen>
+        <div className="space-y-3 pt-8">
+          <ErrorNote>Rozdělaný trénink se nepodařilo načíst z telefonu.</ErrorNote>
+          <Button variant="ghost" onClick={stored.reload}>
+            Zkusit znovu
+          </Button>
+        </div>
+      </Screen>
+    );
+  }
+  if (!stored.data) return <Navigate to="/" replace />;
+  return <Workout initial={stored.data} />;
+}
+
+const weekday = new Intl.DateTimeFormat('cs-CZ', { weekday: 'long' });
+
+type Panel = 'none' | 'confirmFinish' | 'confirmDiscard';
+
+function Workout({ initial }: { initial: DraftSession }) {
+  const navigate = useNavigate();
+  const [draft, setDraft] = useState(initial);
+  const [panel, setPanel] = useState<Panel>('none');
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [storageError, setStorageError] = useState(false);
+  const [substituting, setSubstituting] = useState<string | null>(null);
+  const [catalog, setCatalog] = useState<{ items: CatalogExercise[] | null; failed: boolean }>({ items: null, failed: false });
+  const closed = useRef(false);
+
+  // Every change goes to the phone at once, in the same tick as the tap, not after the next render:
+  // the app can be closed a moment later and the set must already be on its way to storage.
+  const latest = useRef(initial);
+
+  // True once every change made so far has been written to the phone.
+  const [saved, setSaved] = useState(true);
+  const writes = useRef(0);
+
+  function persist(next: DraftSession) {
+    if (closed.current) return;
+    writes.current += 1;
+    setSaved(false);
+    draftStore
+      .put(next)
+      .then(
+        () => setStorageError(false),
+        (error: unknown) => {
+          console.error(error);
+          setStorageError(true);
+        },
+      )
+      .finally(() => {
+        writes.current -= 1;
+        if (writes.current === 0) setSaved(true);
+      });
+  }
+
+  function change(fn: (current: DraftSession) => DraftSession) {
+    const next = fn(latest.current);
+    if (next === latest.current) return;
+    latest.current = next;
+    setDraft(next);
+    persist(next);
+  }
+
+  // After the next paint: the list has just been reordered or a card folded.
+  function scrollToExercise(exerciseKey: string) {
+    requestAnimationFrame(() => {
+      document.getElementById(`exercise-${exerciseKey}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }
+
+  function openSubstitution(exerciseKey: string) {
+    setSubstituting((current) => (current === exerciseKey ? null : exerciseKey));
+    if (catalog.items) return;
+    setCatalog({ items: null, failed: false });
+    sessionRepository.getCatalog().then(
+      (items) => setCatalog({ items, failed: false }),
+      () => setCatalog({ items: null, failed: true }),
+    );
+  }
+
+  async function substitute(exerciseKey: string, exerciseId: string) {
+    const replacement = catalog.items?.find((c) => c.id === exerciseId);
+    if (!replacement) return;
+    setSubstituting(null);
+    const previous = await loadPrevious(draft.userId, sessionRepository, [
+      { exerciseId: replacement.id, weightConvention: replacement.weightConvention },
+    ]);
+    change((d) => substituteExercise(d, exerciseKey, replacement, previous.get(replacement.id) ?? []));
+  }
+
+  // Finishing is local and instant; the queue delivers it and the dashboard shows its state.
+  async function finish() {
+    setPanel('none');
+    setSaving(true);
+    setSaveError(null);
+    closed.current = true;
+    try {
+      await finishWorkout(latest.current, new Date());
+      void syncEngine.flush(draft.userId, { force: true });
+      navigate('/', { replace: true });
+    } catch (error) {
+      console.error(error);
+      closed.current = false;
+      setSaveError('Trénink se nepodařilo uložit v telefonu. Nezavírej aplikaci a zkus to znovu.');
+      setSaving(false);
+    }
+  }
+
+  async function discard() {
+    closed.current = true;
+    try {
+      await draftStore.remove(draft.userId);
+      navigate('/', { replace: true });
+    } catch {
+      closed.current = false;
+      setStorageError(true);
+      setPanel('none');
+    }
+  }
+
+  const done = completedSetCount(draft);
+  const blocks = exerciseBlocks(draft.exercises);
+  const remaining = remainingSetCount(draft);
+
+  return (
+    <Screen>
+      <header className="flex items-center justify-between pb-3">
+        <div>
+          <p className="text-sm text-zinc-400 first-letter:uppercase">{weekday.format(new Date(draft.startedAt))}</p>
+          <h1 className="text-2xl font-bold">Trénink {draft.dayLabel}</h1>
+          <p className="text-sm text-zinc-400" data-testid="progress" data-saved={saved && !storageError}>
+            Hotovo {done} z {done + remaining} sérií
+          </p>
+        </div>
+        <button type="button" onClick={() => navigate('/')} className="min-h-12 px-2 text-sm text-zinc-400 underline">
+          Přehled
+        </button>
+      </header>
+
+      {storageError && (
+        <div className="pb-3">
+          <ErrorNote>Změny se nedaří ukládat do telefonu. Nezavírej aplikaci a zkus trénink dokončit.</ErrorNote>
+        </div>
+      )}
+
+      <div className="space-y-3 pb-56">
+        <div className="flex items-center gap-3 rounded-2xl bg-zinc-900 px-3 py-2">
+          <p className="flex-1 text-sm text-zinc-300">
+            Tělesná váha v kg <span className="text-zinc-500">(nepovinné, pro odhad síly u shybů)</span>
+          </p>
+          <div className="w-24">
+            <NumberInput
+              label="Tělesná váha v kg"
+              decimal
+              value={draft.bodyweightKg ?? null}
+              parse={(text) => {
+                const value = parseDecimal(text, 400);
+                return value !== null && value >= 20 ? value : null;
+              }}
+              onCommit={(value) => change((d) => setBodyweight(d, value))}
+            />
+          </div>
+        </div>
+
+        {blocks.map((block, blockIndex) => {
+          const cards = block.map((exercise, index) => (
+          <ExerciseCard
+            key={exercise.key}
+            exercise={exercise}
+            pairedWithNext={block.length > 1 && index < block.length - 1}
+            canPostpone={canPostpone(draft, exercise.key)}
+            canMoveUp={blockIndex > 0}
+            canMoveDown={blockIndex < blocks.length - 1}
+            substitution={substituting === exercise.key ? { catalog: catalog.items, failed: catalog.failed } : null}
+            actions={{
+              updateSet: (setId, patch) => change((d) => updateSet(d, exercise.key, setId, patch)),
+              toggleSet: (setId) => change((d) => toggleSetCompleted(d, exercise.key, setId, Date.now())),
+              addSet: (warmup) => change((d) => addSet(d, exercise.key, crypto.randomUUID(), warmup)),
+              removeLastSet: () =>
+                change((d) => {
+                  const last = d.exercises.find((e) => e.key === exercise.key)?.sets.findLast((s) => !s.warmup);
+                  return last ? removeSet(d, exercise.key, last.id) : d;
+                }),
+              removeWarmup: () =>
+                change((d) => {
+                  const warmup = d.exercises.find((e) => e.key === exercise.key)?.sets.findLast((s) => s.warmup);
+                  return warmup ? removeSet(d, exercise.key, warmup.id) : d;
+                }),
+              toggleSkipped: () => change((d) => toggleSkipped(d, exercise.key)),
+              postpone: () => change((d) => postponeExercise(d, exercise.key)),
+              setAssisted: (assisted) => change((d) => setAssisted(d, exercise.key, assisted)),
+              setEquipment: (equipment) => change((d) => setEquipment(d, exercise.key, equipment)),
+              move: (direction) => {
+                change((d) => moveExercise(d, exercise.key, direction));
+                scrollToExercise(exercise.key);
+              },
+              finish: () => {
+                change((d) => finishExercise(d, exercise.key));
+                const all = latest.current.exercises;
+                const next = all.slice(all.findIndex((e) => e.key === exercise.key) + 1).find((e) => !e.closed && !e.skipped);
+                if (next) scrollToExercise(next.key);
+              },
+              reopen: () => change((d) => reopenExercise(d, exercise.key)),
+              addDropSet: () => change((d) => addDropSet(d, exercise.key, crypto.randomUUID())),
+              toggleDropSet: (setId) => change((d) => toggleDropSet(d, exercise.key, setId)),
+              openSubstitution: () => openSubstitution(exercise.key),
+              substitute: (exerciseId) => void substitute(exercise.key, exerciseId),
+            }}
+          />
+          ));
+          return block.length === 1 ? (
+            cards
+          ) : (
+            <div key={block[0]!.key} role="group" aria-label="Superset" className="space-y-2 rounded-3xl border border-sky-500/40 bg-sky-500/5 p-2">
+              <p className="px-1 text-xs font-semibold tracking-wide text-sky-300 uppercase">Superset · střídej bez pauzy</p>
+              {cards}
+            </div>
+          );
+        })}
+
+        <button
+          type="button"
+          onClick={() => setPanel('confirmDiscard')}
+          className="min-h-12 w-full text-sm text-zinc-500 underline"
+        >
+          Zahodit trénink
+        </button>
+      </div>
+
+      <div className="fixed inset-x-0 bottom-0 border-t border-zinc-800 bg-zinc-950/95 backdrop-blur">
+        <div className="mx-auto w-full max-w-md space-y-2 px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          {draft.timer && (
+            <RestTimerBar
+              timer={draft.timer}
+              onExtend={() => change((d) => extendTimer(d, 30, Date.now()))}
+              onClear={() => change(clearTimer)}
+            />
+          )}
+          <ErrorNote>{saveError}</ErrorNote>
+
+          {panel === 'confirmFinish' && (
+            <div role="alertdialog" aria-label="Dokončit trénink" className="space-y-2 rounded-xl bg-zinc-800 p-3">
+              <p className="text-sm">
+                Zbývá {remaining} nedokončených sérií. Uloží se jako neodcvičené.
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <Button variant="ghost" onClick={() => setPanel('none')}>
+                  Zpět
+                </Button>
+                <Button onClick={() => void finish()}>Přesto dokončit</Button>
+              </div>
+            </div>
+          )}
+
+          {panel === 'confirmDiscard' && (
+            <div role="alertdialog" aria-label="Zahodit trénink" className="space-y-2 rounded-xl bg-zinc-800 p-3">
+              <p className="text-sm">Zahodit celý trénink? Zapsané série se smažou a nejde to vrátit.</p>
+              <div className="grid grid-cols-2 gap-2">
+                <Button variant="ghost" onClick={() => setPanel('none')}>
+                  Zpět
+                </Button>
+                <Button onClick={() => void discard()} className="bg-red-500 text-white active:bg-red-400">
+                  Zahodit
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {panel === 'none' && (
+            <Button
+              disabled={saving || done === 0}
+              onClick={() => (remaining > 0 ? setPanel('confirmFinish') : void finish())}
+            >
+              {saving ? 'Ukládám…' : 'Dokončit trénink'}
+            </Button>
+          )}
+        </div>
+      </div>
+    </Screen>
+  );
+}

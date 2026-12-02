@@ -1,0 +1,352 @@
+import { describe, expect, it } from 'vitest';
+import type { PlanDay, PlanExercise } from '../plans/types';
+import {
+  addDropSet, addSet, canComplete, exerciseBlocks, finishExercise, moveExercise, reopenExercise, toggleDropSet, canPostpone, clearTimer, completedSetCount, createDraft, extendTimer, previousFor, remainingSeconds,
+  postponeExercise, remainingSetCount, removeSet, setAssisted, setEquipment, substituteExercise, toggleSetCompleted, toggleSkipped, toSessionPayload,
+  updateSet,
+} from './draft';
+import { pickPrevious, previousFromPayload, previousFromServer } from './previous';
+import type { DraftSession, PreviousSet } from './types';
+
+const planExercise = (over: Partial<PlanExercise>): PlanExercise => ({
+  id: `plan-${over.exerciseId ?? 'hack_squat'}`, exerciseId: 'hack_squat', name: 'Hack Squat', primaryMuscle: 'quadriceps', weightConvention: 'machine',
+  position: 1, sets: 3, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 3, restSeconds: 180, supersetKey: null, ...over,
+});
+
+const day: PlanDay = {
+  id: 'd', label: 'A', position: 1,
+  exercises: [
+    planExercise({}),
+    planExercise({ exerciseId: 'pull_up', name: 'Pull-Ups', primaryMuscle: 'lats', weightConvention: 'added_load', position: 2 }),
+    planExercise({ exerciseId: 'lateral_raise', name: 'Incline Lateral Raise', weightConvention: 'per_hand', restSeconds: 0, supersetKey: 'shoulders', position: 3 }),
+    planExercise({ exerciseId: 'rear_fly', name: 'Rear Fly', weightConvention: 'per_hand', restSeconds: 120, supersetKey: 'shoulders', position: 4 }),
+  ],
+};
+
+function build(previous: Record<string, PreviousSet[]> = {}): DraftSession {
+  let n = 0;
+  return createDraft({
+    id: 'session', userId: 'user', day, startedAt: '2026-12-01T10:00:00.000Z',
+    previous: new Map(Object.entries(previous)), newId: () => `id-${++n}`,
+  });
+}
+
+const NOW = 1_800_000_000_000;
+
+describe('createDraft', () => {
+  it('copies the plan day into empty sets', () => {
+    const draft = build();
+    expect(draft.exercises.map((e) => e.sets.length)).toEqual([3, 3, 3, 3]);
+    expect(draft.exercises[0]!.sets.every((s) => !s.completed && s.weightKg === null)).toBe(true);
+    expect(new Set(draft.exercises.flatMap((e) => [e.key, ...e.sets.map((s) => s.id)])).size).toBe(16);
+    expect(remainingSetCount(draft)).toBe(12);
+  });
+
+  it('detects assisted pull-ups from a negative previous load', () => {
+    const draft = build({ pull_up: [{ weightKg: -20, reps: 6, rir: 1 }] });
+    const pullUps = draft.exercises[1]!;
+    expect(pullUps.assisted).toBe(true);
+    expect(previousFor(pullUps, pullUps.sets[0]!.id)?.weightKg).toBe(20);
+  });
+});
+
+describe('completing sets', () => {
+  it('needs reps and weight when there is nothing to adopt', () => {
+    const draft = build();
+    const [squat, pullUps] = draft.exercises as [DraftSession['exercises'][0], DraftSession['exercises'][0]];
+    const set = squat.sets[0]!;
+    expect(canComplete(squat, set)).toBe(false);
+    expect(toggleSetCompleted(draft, squat.key, set.id, NOW)).toBe(draft);
+
+    const withReps = updateSet(draft, squat.key, set.id, { reps: 10 });
+    expect(canComplete(withReps.exercises[0]!, withReps.exercises[0]!.sets[0]!)).toBe(false);
+
+    // Bodyweight pull-ups: reps are enough, the added load becomes 0.
+    const bodyweight = toggleSetCompleted(updateSet(draft, pullUps.key, pullUps.sets[0]!.id, { reps: 6 }), pullUps.key, pullUps.sets[0]!.id, NOW);
+    expect(bodyweight.exercises[1]!.sets[0]).toMatchObject({ completed: true, weightKg: 0, reps: 6 });
+  });
+
+  it('adopts previous values for empty fields and starts the rest timer', () => {
+    const draft = build({ hack_squat: [{ weightKg: 100, reps: 10, rir: 2 }, { weightKg: 100, reps: 9, rir: 1 }] });
+    const squat = draft.exercises[0]!;
+    const typed = updateSet(draft, squat.key, squat.sets[0]!.id, { weightKg: 102.5 });
+    const done = toggleSetCompleted(typed, squat.key, squat.sets[0]!.id, NOW);
+    expect(done.exercises[0]!.sets[0]).toMatchObject({ completed: true, weightKg: 102.5, reps: 10, rir: null });
+    expect(done.timer).toEqual({ endsAt: NOW + 180_000, seconds: 180 });
+
+    // Third set has no matching previous set: falls back to the last one.
+    expect(previousFor(squat, squat.sets[2]!.id)).toEqual({ weightKg: 100, reps: 9, rir: 1 });
+
+    const undone = toggleSetCompleted(done, squat.key, squat.sets[0]!.id, NOW);
+    expect(undone.exercises[0]!.sets[0]).toMatchObject({ completed: false, weightKg: 102.5, reps: 10 });
+  });
+
+  it('superset: no rest after the first exercise, rest after the second', () => {
+    const draft = build({ lateral_raise: [{ weightKg: 8, reps: 15, rir: 1 }], rear_fly: [{ weightKg: 6, reps: 15, rir: 1 }] });
+    const [, , raise, fly] = draft.exercises;
+    const running = { ...draft, timer: { endsAt: NOW + 5_000, seconds: 180 } };
+    const afterRaise = toggleSetCompleted(running, raise!.key, raise!.sets[0]!.id, NOW);
+    expect(afterRaise.timer).toBeNull();
+    const afterFly = toggleSetCompleted(afterRaise, fly!.key, fly!.sets[0]!.id, NOW);
+    expect(afterFly.timer).toEqual({ endsAt: NOW + 120_000, seconds: 120 });
+  });
+});
+
+describe('editing the workout', () => {
+  it('adds working sets at the end and warm-ups at the start', () => {
+    const draft = build();
+    const key = draft.exercises[0]!.key;
+    const next = addSet(addSet(draft, key, 'extra'), key, 'warm', true);
+    expect(next.exercises[0]!.sets.map((s) => s.id)).toEqual(['warm', 'id-2', 'id-3', 'id-4', 'extra']);
+    expect(next.exercises[0]!.sets[0]!.warmup).toBe(true);
+    expect(previousFor(next.exercises[0]!, 'warm')).toBeNull();
+  });
+
+  it('removes sets but never the last one', () => {
+    let draft = build();
+    const key = draft.exercises[0]!.key;
+    for (const set of draft.exercises[0]!.sets) draft = removeSet(draft, key, set.id);
+    expect(draft.exercises[0]!.sets).toHaveLength(1);
+  });
+
+  it('skipped exercises do not count as remaining or completed', () => {
+    const draft = build({ hack_squat: [{ weightKg: 100, reps: 10, rir: 2 }] });
+    const squat = draft.exercises[0]!;
+    const done = toggleSetCompleted(draft, squat.key, squat.sets[0]!.id, NOW);
+    expect(completedSetCount(done)).toBe(1);
+    const skipped = toggleSkipped(done, squat.key);
+    expect(completedSetCount(skipped)).toBe(0);
+    expect(remainingSetCount(skipped)).toBe(9);
+  });
+
+  it('substitution keeps targets, clears values and remembers the original', () => {
+    const draft = build({ hack_squat: [{ weightKg: 100, reps: 10, rir: 2 }] });
+    const squat = draft.exercises[0]!;
+    const done = toggleSetCompleted(draft, squat.key, squat.sets[0]!.id, NOW);
+    const legPress = { id: 'leg_press', name: 'Leg Press', primaryMuscle: 'quadriceps', weightConvention: 'machine' as const };
+    const swapped = substituteExercise(done, squat.key, legPress, [{ weightKg: 180, reps: 12, rir: 2 }]);
+    expect(swapped.exercises[0]).toMatchObject({ exerciseId: 'leg_press', name: 'Leg Press', substitutedFrom: 'hack_squat', target: squat.target });
+    expect(swapped.exercises[0]!.sets.every((s) => !s.completed && s.weightKg === null)).toBe(true);
+    expect(swapped.exercises[0]!.sets.map((s) => s.id)).toEqual(squat.sets.map((s) => s.id));
+
+    const back = substituteExercise(swapped, squat.key, { ...legPress, id: 'hack_squat', name: 'Hack Squat' }, []);
+    expect(back.exercises[0]!.substitutedFrom).toBeNull();
+  });
+});
+
+describe('adjusting before the start', () => {
+  it('skips or replaces exercises and loads previous values of the replacement', () => {
+    let n = 0;
+    const draft = createDraft({
+      id: 's', userId: 'u', day, startedAt: '2026-12-01T10:00:00.000Z', newId: () => `id-${++n}`,
+      previous: new Map([['cable_crunch', [{ weightKg: 40, reps: 15, rir: 1 }]], ['hack_squat', [{ weightKg: 100, reps: 10, rir: 2 }]]]),
+      adjustments: new Map([
+        ['plan-hack_squat', { kind: 'replace', exercise: { id: 'cable_crunch', name: 'Cable Crunch', primaryMuscle: 'abs', weightConvention: 'machine' } }],
+        ['plan-pull_up', { kind: 'skip' }],
+      ]),
+    });
+    expect(draft.exercises[0]).toMatchObject({
+      exerciseId: 'cable_crunch', name: 'Cable Crunch', primaryMuscle: 'abs', substitutedFrom: 'hack_squat', skipped: false,
+      previous: [{ weightKg: 40, reps: 15, rir: 1 }], target: { sets: 3, repsMin: 8, repsMax: 12 },
+    });
+    expect(draft.exercises[1]).toMatchObject({ exerciseId: 'pull_up', skipped: true, substitutedFrom: null });
+    expect(remainingSetCount(draft)).toBe(9);
+    // A skip chosen up front can still be undone during the workout.
+    expect(remainingSetCount(toggleSkipped(draft, draft.exercises[1]!.key))).toBe(12);
+  });
+});
+
+describe('postponing', () => {
+  const order = (d: DraftSession) => d.exercises.map((e) => e.exerciseId);
+
+  it('moves an exercise to the end and keeps logged values', () => {
+    const draft = build({ hack_squat: [{ weightKg: 100, reps: 10, rir: 2 }] });
+    const squat = draft.exercises[0]!;
+    const done = toggleSetCompleted(draft, squat.key, squat.sets[0]!.id, NOW);
+    const moved = postponeExercise(done, squat.key);
+    expect(order(moved)).toEqual(['pull_up', 'lateral_raise', 'rear_fly', 'hack_squat']);
+    expect(moved.exercises[3]!.sets[0]!.completed).toBe(true);
+    expect(toSessionPayload(moved, null, 'm').sets.find((s) => s.exercise_id === 'hack_squat')!.exercise_position).toBe(4);
+  });
+
+  it('moves a superset as a whole and knows when there is nowhere to move', () => {
+    const draft = build();
+    const [squat, , raise, fly] = draft.exercises;
+    expect(canPostpone(draft, raise!.key)).toBe(false);
+    expect(canPostpone(draft, fly!.key)).toBe(false);
+    expect(canPostpone(draft, squat!.key)).toBe(true);
+    const moved = postponeExercise(postponeExercise(draft, raise!.key), squat!.key);
+    expect(order(moved)).toEqual(['pull_up', 'lateral_raise', 'rear_fly', 'hack_squat']);
+    const supersetFirst = postponeExercise(postponeExercise(moved, moved.exercises[1]!.key), moved.exercises[0]!.key);
+    expect(order(supersetFirst)).toEqual(['hack_squat', 'lateral_raise', 'rear_fly', 'pull_up']);
+    expect(postponeExercise(draft, 'missing')).toBe(draft);
+  });
+});
+
+describe('rest timer', () => {
+  it('counts down from an absolute end time', () => {
+    const timer = { endsAt: NOW + 90_000, seconds: 90 };
+    expect(remainingSeconds(timer, NOW)).toBe(90);
+    expect(remainingSeconds(timer, NOW - 400)).toBe(90);
+    expect(remainingSeconds(timer, NOW + 89_500)).toBe(1);
+    expect(remainingSeconds(timer, NOW + 10 * 60_000)).toBe(0);
+    expect(remainingSeconds(null, NOW)).toBe(0);
+  });
+
+  it('extends a running or an expired timer and clears', () => {
+    const draft = { ...build(), timer: { endsAt: NOW + 10_000, seconds: 90 } };
+    expect(extendTimer(draft, 30, NOW).timer).toEqual({ endsAt: NOW + 40_000, seconds: 120 });
+    expect(extendTimer(draft, 30, NOW + 60_000).timer!.endsAt).toBe(NOW + 90_000);
+    expect(clearTimer(draft).timer).toBeNull();
+    expect(extendTimer(build(), 30, NOW).timer).toBeNull();
+  });
+});
+
+describe('drop sets, ending and moving exercises', () => {
+  it('a drop is not a working set and gets no rest before it', () => {
+    let draft = build({ hack_squat: [{ weightKg: 100, reps: 10, rir: 2 }, { weightKg: 100, reps: 9, rir: 1 }] });
+    const squat = draft.exercises[0]!;
+    const [first, second, third] = squat.sets;
+    expect(toggleDropSet(draft, squat.key, first!.id)).toEqual(draft);
+    draft = toggleDropSet(draft, squat.key, second!.id);
+    const now = draft.exercises[0]!;
+    expect(previousFor(now, second!.id)).toBeNull();
+    expect(previousFor(now, third!.id)).toMatchObject({ reps: 9 });
+    expect(canComplete(now, now.sets[1]!)).toBe(false);
+
+    draft = toggleSetCompleted(draft, squat.key, first!.id, NOW);
+    expect(draft.timer).toBeNull();
+    draft = updateSet(draft, squat.key, second!.id, { weightKg: 70, reps: 6 });
+    draft = toggleSetCompleted(draft, squat.key, second!.id, NOW);
+    expect(draft.timer).not.toBeNull();
+
+    draft = addDropSet(draft, squat.key, 'drop');
+    expect(draft.exercises[0]!.sets.at(-1)).toMatchObject({ id: 'drop', dropSet: true, warmup: false });
+    const payload = toSessionPayload(draft, '2026-12-01T11:00:00.000Z', 'm');
+    expect(payload.sets.filter((s) => s.exercise_position === 1).map((s) => s.drop_set)).toEqual([false, true, false, true]);
+    expect(previousFromPayload(payload).get('hack_squat')!.sets).toHaveLength(1);
+    expect(toggleDropSet(draft, squat.key, second!.id).exercises[0]!.sets[1]!.dropSet).toBe(false);
+  });
+
+  it('ending an exercise keeps what was done, or skips it', () => {
+    let draft = build({ hack_squat: [{ weightKg: 100, reps: 10, rir: 2 }] });
+    const [squat, pullUps] = draft.exercises;
+    draft = toggleSetCompleted(draft, squat!.key, squat!.sets[0]!.id, NOW);
+    draft = finishExercise(draft, squat!.key);
+    expect(draft.exercises[0]).toMatchObject({ closed: true, skipped: false });
+    expect(draft.exercises[0]!.sets).toHaveLength(1);
+    draft = finishExercise(draft, pullUps!.key);
+    expect(draft.exercises[1]).toMatchObject({ closed: true, skipped: true });
+    expect(draft.exercises[1]!.sets).toHaveLength(3);
+    expect(reopenExercise(draft, squat!.key).exercises[0]!.closed).toBe(false);
+  });
+
+  it('moves one place at a time and keeps a superset together', () => {
+    const draft = build();
+    const names = (d: DraftSession) => d.exercises.map((e) => e.exerciseId);
+    expect(exerciseBlocks(draft.exercises).map((b) => b.length)).toEqual([1, 1, 2]);
+    const raise = draft.exercises[2]!;
+    expect(names(moveExercise(draft, raise.key, -1))).toEqual(['hack_squat', 'lateral_raise', 'rear_fly', 'pull_up']);
+    expect(names(moveExercise(draft, draft.exercises[3]!.key, -1))).toEqual(['hack_squat', 'lateral_raise', 'rear_fly', 'pull_up']);
+    expect(names(moveExercise(draft, draft.exercises[0]!.key, 1))).toEqual(['pull_up', 'hack_squat', 'lateral_raise', 'rear_fly']);
+    expect(moveExercise(draft, raise.key, 1)).toBe(draft);
+    expect(moveExercise(draft, draft.exercises[0]!.key, -1)).toBe(draft);
+  });
+});
+
+describe('RIR unknown and equipment', () => {
+  const withMachines: PlanDay = { ...day, exercises: [planExercise({ equipmentOptions: ['Hack squat', 'Smith'] })] };
+  const start = (previous: PreviousSet[] = []) =>
+    createDraft({ id: 's', userId: 'u', day: withMachines, startedAt: '2026-12-01T10:00:00.000Z', previous: new Map([['hack_squat', previous]]), newId: () => crypto.randomUUID() });
+
+  it('defaults to the catalog machine, or the one used last time', () => {
+    expect(start().exercises[0]!.equipment).toBe('Hack squat');
+    expect(start([{ weightKg: 100, reps: 10, rir: 2, equipment: 'Hammer Strength' }]).exercises[0]!.equipment).toBe('Hammer Strength');
+    expect(build().exercises[0]!.equipment).toBeNull();
+  });
+
+  it('saves the chosen machine and "I do not know" on every set', () => {
+    let draft = start();
+    const squat = draft.exercises[0]!;
+    draft = setEquipment(draft, squat.key, '  Smith ');
+    draft = updateSet(draft, squat.key, squat.sets[0]!.id, { weightKg: 100, reps: 10, rir: null, rirUnknown: true });
+    draft = updateSet(draft, squat.key, squat.sets[1]!.id, { rir: 2, rirUnknown: false });
+    const payload = toSessionPayload(draft, null, 'm');
+    expect(payload.sets[0]).toMatchObject({ rir: null, rir_unknown: true, equipment: 'Smith' });
+    expect(payload.sets[1]).toMatchObject({ rir: 2, rir_unknown: false, equipment: 'Smith' });
+    expect(toSessionPayload(setEquipment(draft, squat.key, ' '), null, 'm').sets[0]!.equipment).toBeNull();
+    expect(previousFromPayload(toSessionPayload(toggleSetCompleted(draft, squat.key, squat.sets[0]!.id, NOW), '2026-12-01T11:00:00.000Z', 'm')).get('hack_squat')!.sets[0])
+      .toMatchObject({ rirUnknown: true, equipment: 'Smith' });
+  });
+});
+
+describe('toSessionPayload', () => {
+  it('numbers sets, snapshots targets and applies assistance and skips', () => {
+    let draft = build({ pull_up: [{ weightKg: -20, reps: 6, rir: 1 }], hack_squat: [{ weightKg: 100, reps: 10, rir: 2 }] });
+    const [squat, pullUps, raise] = draft.exercises;
+    draft = toggleSetCompleted(draft, squat!.key, squat!.sets[0]!.id, NOW);
+    draft = toggleSkipped(draft, squat!.key);
+    draft = updateSet(draft, pullUps!.key, pullUps!.sets[0]!.id, { rir: 1 });
+    draft = toggleSetCompleted(draft, pullUps!.key, pullUps!.sets[0]!.id, NOW);
+    draft = addSet(draft, raise!.key, 'warm', true);
+
+    const payload = toSessionPayload(draft, '2026-12-01T11:00:00.000Z', 'mutation');
+    expect(payload).toMatchObject({ id: 'session', mutation_id: 'mutation', day_label: 'A', completed_at: '2026-12-01T11:00:00.000Z' });
+    expect(payload.sets).toHaveLength(13);
+    expect(new Set(payload.sets.map((s) => `${s.exercise_position}/${s.set_number}`)).size).toBe(13);
+
+    const squatSet = payload.sets.find((s) => s.exercise_position === 1 && s.set_number === 1)!;
+    expect(squatSet).toMatchObject({ completed: false, weight_kg: 100 });
+    expect(squatSet.target_snapshot).toMatchObject({ skipped: true, reps_min: 8, reps_max: 12, rest_seconds: 180 });
+
+    const pullUpSet = payload.sets.find((s) => s.exercise_position === 2 && s.set_number === 1)!;
+    expect(pullUpSet).toMatchObject({ completed: true, weight_kg: -20, reps: 6, rir: 1, weight_convention: 'added_load', exercise_name: 'Pull-Ups' });
+
+    expect(payload.sets.find((s) => s.exercise_position === 3 && s.set_number === 1)).toMatchObject({ id: 'warm', warmup: true });
+  });
+
+  it('turns assistance off explicitly', () => {
+    const draft = build({ pull_up: [{ weightKg: -20, reps: 6, rir: 1 }] });
+    const pullUps = draft.exercises[1]!;
+    const loaded = toggleSetCompleted(setAssisted(draft, pullUps.key, false), pullUps.key, pullUps.sets[0]!.id, NOW);
+    expect(toSessionPayload(loaded, null, 'm').sets.find((s) => s.exercise_position === 2)!.weight_kg).toBe(20);
+    expect(setAssisted(draft, draft.exercises[0]!.key, true).exercises[0]!.assisted).toBe(false);
+  });
+});
+
+describe('previous values', () => {
+  const row = (over: object) => ({
+    exerciseId: 'hack_squat', weightConvention: 'machine', setNumber: 1, weightKg: 100, reps: 10, rir: 2,
+    completedAt: '2026-11-20T10:00:00.000Z', ...over,
+  });
+
+  it('groups server rows by exercise in set order', () => {
+    const grouped = previousFromServer([row({ setNumber: 2, reps: 9 }), row({}), row({ exerciseId: 'rdl', weightConvention: 'total' })]);
+    expect(grouped.get('hack_squat')!.sets.map((s) => s.reps)).toEqual([10, 9]);
+    expect(grouped.get('rdl')!.weightConvention).toBe('total');
+  });
+
+  it('takes completed working sets from a finished payload only', () => {
+    let draft = build({ hack_squat: [{ weightKg: 100, reps: 10, rir: 2 }] });
+    const squat = draft.exercises[0]!;
+    draft = toggleSetCompleted(draft, squat.key, squat.sets[0]!.id, NOW);
+    draft = addSet(draft, squat.key, 'warm', true);
+    expect(previousFromPayload(toSessionPayload(draft, null, 'm')).size).toBe(0);
+    const previous = previousFromPayload(toSessionPayload(draft, '2026-12-01T11:00:00.000Z', 'm'));
+    expect([...previous.keys()]).toEqual(['hack_squat']);
+    expect(previous.get('hack_squat')).toEqual({
+      weightConvention: 'machine', completedAt: '2026-12-01T11:00:00.000Z', sets: [{ weightKg: 100, reps: 10, rir: null, rirUnknown: false, equipment: null }],
+    });
+  });
+
+  it('prefers the newer source and ignores other weight conventions', () => {
+    const server = { weightConvention: 'machine', completedAt: '2026-11-20T10:00:00.000Z', sets: [] };
+    const local = { weightConvention: 'machine', completedAt: '2026-12-01T11:00:00.000Z', sets: [] };
+    expect(pickPrevious('machine', server, local)).toBe(local);
+    expect(pickPrevious('machine', { ...local, completedAt: '2026-12-02T00:00:00.000Z' }, local)).not.toBe(local);
+    expect(pickPrevious('machine', server, null)).toBe(server);
+    expect(pickPrevious('total', server, local)).toBeNull();
+    expect(pickPrevious('machine', { ...server, weightConvention: 'total' }, local)).toBe(local);
+    expect(pickPrevious('machine', undefined, undefined)).toBeNull();
+  });
+});

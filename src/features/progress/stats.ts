@@ -1,0 +1,211 @@
+import type { HistorySession, HistorySet } from '../history/types';
+import type { WeightConvention } from '../plans/types';
+
+// All statistics use completed working sets only: warm-ups and unfinished or skipped sets never count.
+const counts = (set: HistorySet) => set.completed && !set.warmup && set.dropSet !== true;
+
+/** Epley estimate. Only meaningful for 1–10 reps; outside that range there is no estimate. */
+export function epley(loadKg: number, reps: number): number | null {
+  if (!(loadKg > 0) || !Number.isInteger(reps) || reps < 1 || reps > 10) return null;
+  return reps === 1 ? loadKg : loadKg * (1 + reps / 30);
+}
+
+/**
+ * The load actually moved. For pull-ups the logged value is added load (negative = assistance),
+ * so the bodyweight is needed; without it there is no honest estimate.
+ */
+export function movedLoad(convention: WeightConvention, weightKg: number | null, bodyweightKg: number | null): number | null {
+  if (weightKg === null) return null;
+  if (convention !== 'added_load') return weightKg;
+  return bodyweightKg === null ? null : bodyweightKg + weightKg;
+}
+
+export interface TrendPoint {
+  sessionId: string;
+  completedAt: string;
+  /** Logged weight of the top set, in the exercise's own convention. */
+  weightKg: number | null;
+  reps: number | null;
+  e1rm: number | null;
+}
+
+export interface ExerciseStats {
+  /** Same exercise under another weight convention is a different series: loads are not comparable. */
+  key: string;
+  exerciseId: string;
+  name: string;
+  primaryMuscle: string;
+  weightConvention: WeightConvention;
+  /** Oldest first. */
+  trend: TrendPoint[];
+  best: TrendPoint;
+}
+
+/**
+ * The estimate decides only when both sets have one. Otherwise heavier wins, then more reps:
+ * a 12-rep set has no estimate, but it still beats 10 reps with the same weight.
+ */
+const better = (a: TrendPoint, b: TrendPoint): TrendPoint => {
+  if (a.e1rm !== null && b.e1rm !== null) return b.e1rm > a.e1rm ? b : a;
+  const [aw, bw] = [a.weightKg ?? -Infinity, b.weightKg ?? -Infinity];
+  if (aw !== bw) return bw > aw ? b : a;
+  return (b.reps ?? 0) > (a.reps ?? 0) ? b : a;
+};
+
+export function exerciseStats(sessions: readonly HistorySession[]): ExerciseStats[] {
+  const stats = new Map<string, ExerciseStats>();
+  const oldestFirst = [...sessions].sort((a, b) => Date.parse(a.completedAt) - Date.parse(b.completedAt));
+
+  for (const session of oldestFirst) {
+    const tops = new Map<string, { set: HistorySet; point: TrendPoint }>();
+    for (const set of session.sets.filter(counts)) {
+      const key = `${set.exerciseId}|${set.weightConvention}`;
+      const load = movedLoad(set.weightConvention, set.weightKg, session.bodyweightKg);
+      const point: TrendPoint = {
+        sessionId: session.id,
+        completedAt: session.completedAt,
+        weightKg: set.weightKg,
+        reps: set.reps,
+        e1rm: load !== null && set.reps !== null ? epley(load, set.reps) : null,
+      };
+      const current = tops.get(key);
+      tops.set(key, { set, point: current ? better(current.point, point) : point });
+    }
+    for (const [key, { set, point }] of tops) {
+      const entry = stats.get(key);
+      if (entry) {
+        entry.trend.push(point);
+        entry.best = better(entry.best, point);
+        entry.name = set.exerciseName;
+      } else {
+        stats.set(key, {
+          key,
+          exerciseId: set.exerciseId,
+          name: set.exerciseName,
+          primaryMuscle: set.primaryMuscle,
+          weightConvention: set.weightConvention,
+          trend: [point],
+          best: point,
+        });
+      }
+    }
+  }
+  return [...stats.values()].sort((a, b) => a.name.localeCompare(b.name, 'cs'));
+}
+
+/** Monday 00:00 local time of the week containing `date`. */
+export function startOfWeek(date: Date): Date {
+  const start = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+  return start;
+}
+
+export interface WeeklyVolume {
+  /** Week starts, oldest first; the last one is the current week. */
+  weeks: Date[];
+  rows: Array<{ muscle: string; sets: number[] }>;
+}
+
+/** Direct sets only: a set counts for its exercise's primary muscle and nothing else. */
+export function weeklySetsByMuscle(sessions: readonly HistorySession[], now: Date, weekCount = 4): WeeklyVolume {
+  const current = startOfWeek(now);
+  const weeks = Array.from({ length: weekCount }, (_, i) => {
+    const week = new Date(current);
+    week.setDate(week.getDate() - 7 * (weekCount - 1 - i));
+    return week;
+  });
+  const rows = new Map<string, number[]>();
+  for (const session of sessions) {
+    const index = weeks.findIndex((week) => startOfWeek(new Date(session.completedAt)).getTime() === week.getTime());
+    if (index === -1) continue;
+    for (const set of session.sets.filter(counts)) {
+      const row = rows.get(set.primaryMuscle) ?? Array<number>(weekCount).fill(0);
+      row[index]! += 1;
+      rows.set(set.primaryMuscle, row);
+    }
+  }
+  return {
+    weeks,
+    rows: [...rows.entries()]
+      .map(([muscle, sets]) => ({ muscle, sets }))
+      .sort((a, b) => b.sets[weekCount - 1]! - a.sets[weekCount - 1]! || a.muscle.localeCompare(b.muscle)),
+  };
+}
+
+// --- Progression ------------------------------------------------------------
+
+/** Smallest step per convention. Not yet configurable by the user. */
+export const INCREMENT_KG: Record<WeightConvention, number> = {
+  per_hand: 2,
+  total: 2.5,
+  machine: 2.5,
+  added_load: 2.5,
+};
+
+export type Suggestion = { kind: 'increase' | 'reduceAssistance'; byKg: number };
+
+const num = (value: unknown): number | null => (typeof value === 'number' ? value : null);
+
+/**
+ * A suggestion only when the last session leaves no doubt: every prescribed working set was done,
+ * each reached the upper rep target, and each has a logged RIR at or above the prescribed minimum.
+ * Anything missing (a skipped set, no RIR) means no suggestion. It never changes logged values.
+ */
+export function suggestProgression(lastSets: readonly HistorySet[]): Suggestion | null {
+  const working = lastSets.filter((s) => !s.warmup && s.dropSet !== true);
+  const first = working[0];
+  if (!first) return null;
+  const prescribed = num(first.target.sets);
+  const repsMax = num(first.target.reps_max);
+  const rirMin = num(first.target.rir_min);
+  if (prescribed === null || repsMax === null || rirMin === null || first.target.skipped === true) return null;
+  if (working.length < prescribed || working.some((s) => !s.completed)) return null;
+  const allAtTop = working.every((s) => s.reps !== null && s.reps >= repsMax && s.rir !== null && s.rir >= rirMin && s.weightKg !== null);
+  if (!allAtTop) return null;
+  const byKg = INCREMENT_KG[first.weightConvention];
+  const assisted = first.weightConvention === 'added_load' && working.some((s) => (s.weightKg ?? 0) < 0);
+  return { kind: assisted ? 'reduceAssistance' : 'increase', byKg };
+}
+
+/** Suggestion per exercise id from the most recent session that contains it under the same convention. */
+export function suggestionsFor(
+  sessions: readonly HistorySession[],
+  exercises: ReadonlyArray<{ exerciseId: string; weightConvention: WeightConvention }>,
+): Map<string, Suggestion> {
+  const newestFirst = [...sessions].sort((a, b) => Date.parse(b.completedAt) - Date.parse(a.completedAt));
+  const result = new Map<string, Suggestion>();
+  for (const exercise of exercises) {
+    for (const session of newestFirst) {
+      const sets = session.sets.filter((s) => s.exerciseId === exercise.exerciseId && s.weightConvention === exercise.weightConvention);
+      if (sets.length === 0) continue;
+      const suggestion = suggestProgression(sets);
+      if (suggestion) result.set(exercise.exerciseId, suggestion);
+      break;
+    }
+  }
+  return result;
+}
+
+/**
+ * Completed working sets from the most recent session containing each exercise, keyed by
+ * `exerciseId|weightConvention` (another convention is a different, non-comparable series).
+ */
+export function lastSetsByExercise(sessions: readonly HistorySession[]) {
+  const newestFirst = [...sessions].sort((a, b) => Date.parse(b.completedAt) - Date.parse(a.completedAt));
+  const result = new Map<string, Array<{ weightKg: number | null; reps: number | null; rir: number | null }>>();
+  for (const session of newestFirst) {
+    const inSession = new Map<string, HistorySet[]>();
+    for (const set of session.sets.filter(counts)) {
+      const key = `${set.exerciseId}|${set.weightConvention}`;
+      inSession.set(key, [...(inSession.get(key) ?? []), set]);
+    }
+    for (const [key, sets] of inSession) {
+      if (result.has(key)) continue;
+      result.set(
+        key,
+        sets.sort((a, b) => a.setNumber - b.setNumber).map((s) => ({ weightKg: s.weightKg, reps: s.reps, rir: s.rir })),
+      );
+    }
+  }
+  return result;
+}

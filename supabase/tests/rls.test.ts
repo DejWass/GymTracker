@@ -1,0 +1,343 @@
+import { randomUUID } from 'node:crypto';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { anonClient, createUser, sessionPayload, withDb, type TestUser } from './helpers';
+
+// alice owns a group, bob joins through an invite, carol is an outsider.
+let alice: TestUser;
+let bob: TestUser;
+let carol: TestUser;
+let groupId: string;
+
+beforeAll(async () => {
+  [alice, bob, carol] = await Promise.all([createUser('Alice'), createUser('Bob'), createUser(null)]);
+  const { data, error } = await alice.client.from('groups').insert({ owner_id: alice.id, name: 'Club' }).select().single();
+  if (error) throw error;
+  groupId = data.id;
+});
+
+describe('new user', () => {
+  it('gets a profile and an own copy of the default plan', async () => {
+    const { data: profile } = await alice.client.from('profiles').select('*').eq('id', alice.id).single();
+    expect(profile).toMatchObject({ display_name: 'Alice', share_progress: false });
+
+    const { data: fallback } = await carol.client.from('profiles').select('display_name').eq('id', carol.id).single();
+    expect(fallback?.display_name).toBe('Sportovec');
+
+    const { data: plans } = await alice.client
+      .from('workout_plans')
+      .select('name, workout_plan_days(label, position, workout_plan_exercises(exercise_id, sets, position))');
+    expect(plans).toHaveLength(1);
+    const days = [...plans![0]!.workout_plan_days].sort((a, b) => a.position - b.position);
+    expect(days.map((d) => d.label)).toEqual(['A', 'B', 'C']);
+    const workingSets = days.map((d) => d.workout_plan_exercises.reduce((sum, e) => sum + e.sets, 0));
+    expect(workingSets).toEqual([30, 27, 30]);
+    const dayA = [...days[0]!.workout_plan_exercises].sort((a, b) => a.position - b.position);
+    expect(dayA[0]!.exercise_id).toBe('incline_db_press');
+    expect(dayA.at(-1)!.exercise_id).toBe('extension');
+  });
+
+  it('plans are independent per user', async () => {
+    const { data: mine } = await alice.client.from('workout_plans').select('id, user_id');
+    expect(mine!.every((p) => p.user_id === alice.id)).toBe(true);
+    const { data: bobs } = await bob.client.from('workout_plans').select('id');
+    expect(bobs).toHaveLength(1);
+    expect(bobs![0]!.id).not.toBe(mine![0]!.id);
+  });
+});
+
+describe('anonymous access', () => {
+  it('cannot read tables or call RPCs', async () => {
+    const anon = anonClient();
+    for (const table of ['profiles', 'exercises', 'workout_sessions', 'groups', 'group_invites']) {
+      const { data } = await anon.from(table).select('*').limit(1);
+      expect(Array.isArray(data) && data.length > 0, table).toBe(false);
+    }
+    expect((await anon.rpc('is_member', { g: groupId })).error).not.toBeNull();
+    expect((await anon.rpc('redeem_invite', { p_code: 'x' })).error).not.toBeNull();
+    expect((await anon.rpc('save_session', { p_session: sessionPayload(), p_expected_revision: 0 })).error).not.toBeNull();
+  });
+});
+
+describe('plans', () => {
+  it('cannot be written for, or attached to, another user', async () => {
+    const forgedOwner = await bob.client.from('workout_plans').insert({ user_id: alice.id, name: 'x' });
+    expect(forgedOwner.error).not.toBeNull();
+
+    // Forged foreign key: bob's own row pointing at alice's plan.
+    const { data: alicePlan } = await alice.client.from('workout_plans').select('id').single();
+    const forgedFk = await bob.client
+      .from('workout_plan_days')
+      .insert({ plan_id: alicePlan!.id, user_id: bob.id, label: 'X', position: 99 });
+    expect(forgedFk.error).not.toBeNull();
+
+    const { data: seen } = await bob.client.from('workout_plans').select('id').eq('id', alicePlan!.id);
+    expect(seen).toEqual([]);
+    const upd = await bob.client.from('workout_plans').update({ name: 'hacked' }).eq('id', alicePlan!.id).select();
+    expect(upd.data ?? []).toEqual([]);
+    const { data: still } = await alice.client.from('workout_plans').select('name').single();
+    expect(still!.name).toBe('Full Body Club A/B/C');
+  });
+
+  it('exercise catalog is read-only', async () => {
+    const { data } = await alice.client.from('exercises').select('id');
+    expect(data!.length).toBe(17);
+    expect((await alice.client.from('exercises').insert({ id: 'x', name: 'x', primary_muscle: 'x', weight_convention: 'machine' })).error).not.toBeNull();
+    const upd = await alice.client.from('exercises').update({ name: 'x' }).eq('id', 'rdl').select();
+    expect(upd.data ?? []).toEqual([]);
+  });
+});
+
+describe('session save', () => {
+  it('rejects direct table writes', async () => {
+    const p = sessionPayload();
+    const ins = await alice.client
+      .from('workout_sessions')
+      .insert({ id: p.id, user_id: alice.id, day_label: 'A', started_at: p.started_at });
+    expect(ins.error).not.toBeNull();
+  });
+
+  it('is atomic, idempotent and revision checked', async () => {
+    const p = sessionPayload();
+    const first = await alice.client.rpc('save_session', { p_session: p, p_expected_revision: 0 });
+    expect(first.error).toBeNull();
+    expect(first.data).toBe(1);
+
+    // Lost acknowledgement: same mutation replayed must not duplicate or conflict.
+    const replay = await alice.client.rpc('save_session', { p_session: p, p_expected_revision: 0 });
+    expect(replay.error).toBeNull();
+    expect(replay.data).toBe(1);
+    const { data: sets } = await alice.client.from('workout_sets').select('id').eq('session_id', p.id);
+    expect(sets).toHaveLength(3);
+
+    // Edit: drop a set, renumber, complete.
+    const edited = { ...p, mutation_id: randomUUID(), completed_at: new Date().toISOString(), sets: p.sets.slice(1).map((s, i) => ({ ...s, set_number: i + 1 })) };
+    const second = await alice.client.rpc('save_session', { p_session: edited, p_expected_revision: 1 });
+    expect(second.error).toBeNull();
+    expect(second.data).toBe(2);
+    const { data: after } = await alice.client.from('workout_sets').select('set_number').eq('session_id', p.id).order('set_number');
+    expect(after!.map((s) => s.set_number)).toEqual([1, 2]);
+
+    // Stale device.
+    const stale = await alice.client.rpc('save_session', { p_session: { ...p, mutation_id: randomUUID() }, p_expected_revision: 1 });
+    expect(stale.error?.message).toBe('revision_conflict');
+
+    // A failing set must roll back the whole save.
+    const broken = { ...edited, mutation_id: randomUUID(), day_label: 'B', sets: [{ ...edited.sets[0], rir: 99 }] };
+    const failed = await alice.client.rpc('save_session', { p_session: broken, p_expected_revision: 2 });
+    expect(failed.error).not.toBeNull();
+    const { data: intact } = await alice.client.from('workout_sessions').select('day_label, revision, workout_sets(id)').eq('id', p.id).single();
+    expect(intact).toMatchObject({ day_label: 'A', revision: 2 });
+    expect(intact!.workout_sets).toHaveLength(2);
+  });
+
+  it('cannot overwrite or delete another user\'s session', async () => {
+    const p = sessionPayload();
+    await alice.client.rpc('save_session', { p_session: p, p_expected_revision: 0 });
+    const hijack = await bob.client.rpc('save_session', { p_session: { ...p, mutation_id: randomUUID() }, p_expected_revision: 1 });
+    expect(hijack.error).not.toBeNull();
+    await bob.client.rpc('delete_session', { p_id: p.id, p_expected_revision: 1 });
+    const { data } = await alice.client.from('workout_sessions').select('user_id, revision').eq('id', p.id).single();
+    expect(data).toEqual({ user_id: alice.id, revision: 1 });
+  });
+
+  it('a deleted session cannot be replayed from a stale queue', async () => {
+    const p = sessionPayload();
+    await alice.client.rpc('save_session', { p_session: p, p_expected_revision: 0 });
+    expect((await alice.client.rpc('delete_session', { p_id: p.id, p_expected_revision: 1 })).error).toBeNull();
+    expect((await alice.client.rpc('delete_session', { p_id: p.id, p_expected_revision: 1 })).error).toBeNull();
+    const replay = await alice.client.rpc('save_session', { p_session: { ...p, mutation_id: randomUUID() }, p_expected_revision: 0 });
+    expect(replay.error?.message).toBe('session_deleted');
+    const { data } = await alice.client.from('workout_sessions').select('id').eq('id', p.id);
+    expect(data).toEqual([]);
+  });
+});
+
+describe('session delete', () => {
+  it('checks the revision unless told not to, and tombstones ids it has never seen', async () => {
+    const p = sessionPayload();
+    await alice.client.rpc('save_session', { p_session: p, p_expected_revision: 0 });
+    const stale = await alice.client.rpc('delete_session', { p_id: p.id, p_expected_revision: 7 });
+    expect(stale.error?.message).toBe('revision_conflict');
+    expect((await alice.client.rpc('delete_session', { p_id: p.id, p_expected_revision: null as unknown as number })).error).toBeNull();
+    expect((await alice.client.from('workout_sessions').select('id').eq('id', p.id)).data).toEqual([]);
+
+    // Deleted before the save ever arrived: the late save must not create the session.
+    const late = sessionPayload();
+    expect((await alice.client.rpc('delete_session', { p_id: late.id, p_expected_revision: null as unknown as number })).error).toBeNull();
+    const arrival = await alice.client.rpc('save_session', { p_session: late, p_expected_revision: 0 });
+    expect(arrival.error?.message).toBe('session_deleted');
+
+    // Nobody can delete, or learn about, someone else's session this way.
+    const mine = sessionPayload();
+    await alice.client.rpc('save_session', { p_session: mine, p_expected_revision: 0 });
+    await bob.client.rpc('delete_session', { p_id: mine.id, p_expected_revision: null as unknown as number });
+    expect((await alice.client.from('workout_sessions').select('id').eq('id', mine.id)).data).toHaveLength(1);
+    expect((await bob.client.from('deleted_sessions').select('id')).data).toEqual([]);
+  });
+});
+
+describe('previous sets', () => {
+  it('returns own latest completed working sets per exercise, never another member\'s', async () => {
+    const frank = await createUser('Frank');
+    const at = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000).toISOString();
+    const older = sessionPayload({ started_at: at(300), completed_at: at(240) });
+    older.sets.forEach((s) => (s.weight_kg = 90));
+    const newer = sessionPayload({ started_at: at(120), completed_at: at(60) });
+    newer.sets[0]!.warmup = true;
+    newer.sets[1]!.completed = false;
+    newer.sets[2]!.weight_kg = 105;
+    Object.assign(newer.sets[2]!, { rir: null, rir_unknown: true, equipment: ' Hammer Strength ' });
+    newer.sets.push({ ...newer.sets[2]!, id: randomUUID(), set_number: 4, weight_kg: 70, drop_set: true } as (typeof newer.sets)[number]);
+    const draft = sessionPayload({ started_at: at(30) });
+    draft.sets.forEach((s) => (s.weight_kg = 999));
+    for (const p of [older, newer, draft]) {
+      const { error } = await frank.client.rpc('save_session', { p_session: p, p_expected_revision: 0 });
+      if (error) throw error;
+    }
+
+    const { data, error } = await frank.client.rpc('previous_sets', { p_exercise_ids: ['hack_squat', 'rdl'] });
+    expect(error).toBeNull();
+    expect(data).toHaveLength(1);
+    expect(data![0]).toMatchObject({ exercise_id: 'hack_squat', set_number: 3, weight_kg: 105, reps: 10, rir: null, rir_unknown: true, equipment: 'Hammer Strength' });
+
+    // A number and "unknown" at once is rejected.
+    const warmDrop = sessionPayload({ started_at: at(25) });
+    Object.assign(warmDrop.sets[0]!, { warmup: true, drop_set: true });
+    expect((await frank.client.rpc('save_session', { p_session: warmDrop, p_expected_revision: 0 })).error).not.toBeNull();
+    const both = sessionPayload({ started_at: at(20) });
+    Object.assign(both.sets[0]!, { rir: 2, rir_unknown: true });
+    expect((await frank.client.rpc('save_session', { p_session: both, p_expected_revision: 0 })).error).not.toBeNull();
+
+    const other = await carol.client.rpc('previous_sets', { p_exercise_ids: ['hack_squat'] });
+    expect(other.data).toEqual([]);
+    expect((await anonClient().rpc('previous_sets', { p_exercise_ids: ['hack_squat'] })).error).not.toBeNull();
+  });
+});
+
+describe('groups and invites', () => {
+  let code: string;
+
+  it('invites are not readable and only the owner issues them', async () => {
+    const issued = await alice.client.rpc('issue_invite', { p_group: groupId });
+    expect(issued.error).toBeNull();
+    code = issued.data as string;
+    expect(code).toMatch(/^[0-9a-f]{32}$/);
+
+    for (const user of [alice, bob, carol]) {
+      const { data } = await user.client.from('group_invites').select('*');
+      expect(data ?? []).toEqual([]);
+    }
+    expect((await bob.client.rpc('issue_invite', { p_group: groupId })).error).not.toBeNull();
+    const stored = await withDb((db) => db.query('select code_hash from public.group_invites where group_id = $1', [groupId]));
+    expect(stored.rows.every((r) => r.code_hash !== code)).toBe(true);
+  });
+
+  it('outsider cannot see the group or join without a valid code', async () => {
+    expect((await carol.client.from('groups').select('id')).data).toEqual([]);
+    const direct = await carol.client.from('group_members').insert({ group_id: groupId, user_id: carol.id });
+    expect(direct.error).not.toBeNull();
+    const wrong = await carol.client.rpc('redeem_invite', { p_code: 'f'.repeat(32) });
+    expect(wrong.error).toBeNull();
+    expect(wrong.data).toBeNull();
+    expect((await carol.client.from('groups').select('id')).data).toEqual([]);
+  });
+
+  it('expired invite is rejected, valid invite joins', async () => {
+    const expired = (await alice.client.rpc('issue_invite', { p_group: groupId })).data as string;
+    await withDb((db) =>
+      db.query(
+        `update public.group_invites set expires_at = now() - interval '1 minute'
+         where code_hash = encode(sha256(convert_to($1, 'UTF8')), 'hex')`,
+        [expired],
+      ),
+    );
+    expect((await bob.client.rpc('redeem_invite', { p_code: expired })).data).toBeNull();
+    expect((await bob.client.from('groups').select('id')).data).toEqual([]);
+
+    const joined = await bob.client.rpc('redeem_invite', { p_code: code });
+    expect(joined.data).toBe(groupId);
+    expect((await bob.client.rpc('redeem_invite', { p_code: code })).data).toBe(groupId);
+    const { data: members } = await alice.client.from('group_members').select('user_id').eq('group_id', groupId);
+    expect(members).toEqual([{ user_id: bob.id }]);
+  });
+
+  it('members see each other\'s profiles, outsiders do not', async () => {
+    const { data: bobSees } = await bob.client.from('profiles').select('id');
+    expect(bobSees!.map((p) => p.id).sort()).toEqual([alice.id, bob.id].sort());
+    const { data: carolSees } = await carol.client.from('profiles').select('id');
+    expect(carolSees).toEqual([{ id: carol.id }]);
+    const upd = await bob.client.from('profiles').update({ display_name: 'hacked' }).eq('id', alice.id).select();
+    expect(upd.data ?? []).toEqual([]);
+  });
+
+  it('rate limits failed redemptions', async () => {
+    const dave = await createUser('Dave');
+    for (let i = 0; i < 5; i++) {
+      expect((await dave.client.rpc('redeem_invite', { p_code: `bad-${i}` })).data).toBeNull();
+    }
+    // Even the valid code is refused while limited.
+    expect((await dave.client.rpc('redeem_invite', { p_code: code })).data).toBeNull();
+    expect((await dave.client.from('groups').select('id')).data).toEqual([]);
+  });
+});
+
+describe('progress sharing', () => {
+  const completed = sessionPayload({ completed_at: new Date().toISOString() });
+  const draft = sessionPayload();
+
+  beforeAll(async () => {
+    for (const p of [completed, draft]) {
+      const { error } = await alice.client.rpc('save_session', { p_session: p, p_expected_revision: 0 });
+      if (error) throw error;
+    }
+  });
+
+  const visibleTo = async (user: TestUser) => {
+    const { data: sessions } = await user.client.from('workout_sessions').select('id').in('id', [completed.id, draft.id]);
+    const { data: sets } = await user.client.from('workout_sets').select('id').in('session_id', [completed.id, draft.id]);
+    return { sessions: sessions!.map((s) => s.id), sets: sets!.length };
+  };
+
+  it('is off by default', async () => {
+    expect(await visibleTo(bob)).toEqual({ sessions: [], sets: 0 });
+    expect(await visibleTo(carol)).toEqual({ sessions: [], sets: 0 });
+  });
+
+  it('opt-in shares completed sessions with group members only', async () => {
+    await alice.client.from('profiles').update({ share_progress: true }).eq('id', alice.id);
+    expect(await visibleTo(bob)).toEqual({ sessions: [completed.id], sets: 3 });
+    expect(await visibleTo(carol)).toEqual({ sessions: [], sets: 0 });
+  });
+
+  it('revoking the toggle or the membership removes access immediately', async () => {
+    await alice.client.from('profiles').update({ share_progress: false }).eq('id', alice.id);
+    expect(await visibleTo(bob)).toEqual({ sessions: [], sets: 0 });
+
+    await alice.client.from('profiles').update({ share_progress: true }).eq('id', alice.id);
+    expect((await visibleTo(bob)).sessions).toEqual([completed.id]);
+    // Owner removes bob.
+    await alice.client.from('group_members').delete().eq('group_id', groupId).eq('user_id', bob.id);
+    expect(await visibleTo(bob)).toEqual({ sessions: [], sets: 0 });
+    expect((await bob.client.from('profiles').select('id')).data).toEqual([{ id: bob.id }]);
+  });
+});
+
+describe('account deletion', () => {
+  it('removes the user and all of their data', async () => {
+    const erin = await createUser('Erin');
+    const p = sessionPayload();
+    await erin.client.rpc('save_session', { p_session: p, p_expected_revision: 0 });
+    expect((await erin.client.rpc('delete_my_account')).error).toBeNull();
+    const left = await withDb((db) =>
+      db.query(
+        `select (select count(*) from auth.users where id = $1)
+              + (select count(*) from public.profiles where id = $1)
+              + (select count(*) from public.workout_plans where user_id = $1)
+              + (select count(*) from public.workout_sessions where user_id = $1)
+              + (select count(*) from public.workout_sets where user_id = $1) as n`,
+        [erin.id],
+      ),
+    );
+    expect(Number(left.rows[0].n)).toBe(0);
+  });
+});

@@ -1,0 +1,113 @@
+import type { WeightConvention } from '../plans/types';
+import type { Suggestion } from '../progress/stats';
+
+export interface SetTarget {
+  sets: number;
+  repsMin: number;
+  repsMax: number;
+  rirMin: number;
+  rirMax: number;
+  restSeconds: number;
+}
+
+/** A completed working set from the last finished session with the same exercise. */
+export interface PreviousSet {
+  weightKg: number | null;
+  reps: number | null;
+  rir: number | null;
+  rirUnknown?: boolean;
+  /** Machine the exercise was done on last time. */
+  equipment?: string | null;
+}
+
+export interface DraftSet {
+  id: string;
+  /** Always the absolute value; `DraftExercise.assisted` decides the sign. */
+  weightKg: number | null;
+  reps: number | null;
+  rir: number | null;
+  /** The lifter cannot tell how many reps were left; `rir` stays null. */
+  rirUnknown?: boolean;
+  /** Continues the set above it with less weight and no rest; not a working set. */
+  dropSet?: boolean;
+  completed: boolean;
+  warmup: boolean;
+}
+
+export interface DraftExercise {
+  key: string;
+  exerciseId: string;
+  name: string;
+  primaryMuscle: string;
+  weightConvention: WeightConvention;
+  target: SetTarget;
+  supersetKey: string | null;
+  skipped: boolean;
+  /** Only for added_load: the weight is assistance, stored as a negative load. */
+  assisted: boolean;
+  /** Exercise id from the plan when this one is a substitution. */
+  substitutedFrom: string | null;
+  /** Machine used today; starts as the one from last time, otherwise the catalog default. */
+  equipment?: string | null;
+  equipmentOptions?: string[];
+  /** Ended by the lifter: the card is folded and open sets were dropped. */
+  closed?: boolean;
+  previous: PreviousSet[];
+  /** Hint from the last session; never changes logged values by itself. */
+  suggestion: Suggestion | null;
+  sets: DraftSet[];
+}
+
+export interface RestTimer {
+  /** Absolute epoch milliseconds, so the timer survives reloads and backgrounding. */
+  endsAt: number;
+  seconds: number;
+}
+
+export interface DraftSession {
+  id: string;
+  userId: string;
+  dayLabel: string;
+  startedAt: string;
+  /** Optional; needed to estimate pull-up strength. */
+  bodyweightKg: number | null;
+  exercises: DraftExercise[];
+  timer: RestTimer | null;
+}
+
+export interface CatalogExercise {
+  id: string;
+  name: string;
+  primaryMuscle: string;
+  weightConvention: WeightConvention;
+  equipmentOptions?: string[];
+}
+
+export interface SessionSetPayload {
+  id: string;
+  exercise_id: string;
+  exercise_name: string;
+  weight_convention: WeightConvention;
+  primary_muscle: string;
+  exercise_position: number;
+  set_number: number;
+  weight_kg: number | null;
+  reps: number | null;
+  rir: number | null;
+  rir_unknown?: boolean;
+  equipment?: string | null;
+  drop_set?: boolean;
+  completed: boolean;
+  warmup: boolean;
+  target_snapshot: Record<string, string | number | boolean | null>;
+}
+
+export interface SessionPayload {
+  id: string;
+  mutation_id: string;
+  day_label: string;
+  started_at: string;
+  completed_at: string | null;
+  bodyweight_kg: number | null;
+  sets: SessionSetPayload[];
+}
