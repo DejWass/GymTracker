@@ -11,7 +11,8 @@ import { useUserId } from '../auth/auth-context';
 import { authErrorMessage } from '../auth/errors';
 import { formatNumber, parseDecimal } from '../../lib/numbers';
 import { getProfile, updateProfile } from '../groups/repository';
-import { BODYWEIGHT_MAX, BODYWEIGHT_MIN, getMemberSettings, saveBodyweight, toBodyweight } from './member-settings';
+import { BODYWEIGHT_MAX, BODYWEIGHT_MIN, toBodyweight } from './bodyweight';
+import { getMemberSettings, saveBodyweight } from './member-settings';
 import { useOutbox } from '../sync/sync';
 import { draftStore } from '../workout/draft-store';
 

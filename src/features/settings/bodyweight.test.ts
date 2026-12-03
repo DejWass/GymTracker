@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { startingBodyweight, toBodyweight } from './member-settings';
+import { startingBodyweight, toBodyweight } from './bodyweight';
 
 describe('bodyweight', () => {
   it('keeps one decimal place and refuses what a person cannot weigh', () => {
