@@ -452,3 +452,18 @@ describe('timed exercises', () => {
     expect(back.exercises[0]).toMatchObject({ trackingType: 'reps', target: { repsMin: 8, repsMax: 12 } });
   });
 });
+
+describe('holds', () => {
+  const hold = planExercise({ exerciseId: 'back_extension_hold', name: 'Hold', weightConvention: 'added_load', trackingType: 'duration', repsMin: 30, repsMax: 60 });
+  const start = (previous: PreviousSet[]) =>
+    createDraft({ id: 's', userId: 'u', day: { ...day, exercises: [hold] }, startedAt: '2026-12-01T10:00:00.000Z', previous: new Map([['back_extension_hold', previous]]), newId: () => crypto.randomUUID() });
+
+  it('are never assisted: the switch is not offered for them', () => {
+    const negative: PreviousSet[] = [{ weightKg: -10, reps: null, rir: null, durationSeconds: 30 }];
+    const draft = start(negative);
+    const key = draft.exercises[0]!.key;
+    expect(draft.exercises[0]!.assisted).toBe(false);
+    expect(setAssisted(draft, key, true).exercises[0]!.assisted).toBe(false);
+    expect(setPrevious(draft, key, negative, null).exercises[0]!.assisted).toBe(false);
+  });
+});

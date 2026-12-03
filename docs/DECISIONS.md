@@ -263,7 +263,11 @@ Beze změny dat a pravidel, jen jak se to ovládá.
   navrhne přidat váhu. RIR se nevyžaduje.
 - **Týdenní objem** počítá časovou sérii jako jednu sérii, stejně jako sérii na opakování.
 - **Náhrada cviku jiným typem měření** nepřevádí rozsah: dostane výchozí (30–60 s, nebo 8–12 opakování).
-- Tréninky ostatních ve Skupině u časových sérií zatím ukazují jen váhu, bez sekund.
+- **Tréninky ostatních ve Skupině ukazují u výdrže sekundy** („45 s", se zátěží „10 kg × 30 s").
+  Nejlepší je těžší série, při stejné váze delší výdrž (doplněno 2026-12-03).
+- **Výdrž nemá shazovačku ani přepínač „Přidaná zátěž / Dopomoc"** (2026-12-03). Tlačítka se u cviku
+  na čas nenabízejí a výdrž se nikdy nebere jako s dopomocí. Shazovačku, která už v rozdělaném
+  tréninku je, jde dál zrušit.
 
 ## Automatický výběr stroje (2026-12-03)
 

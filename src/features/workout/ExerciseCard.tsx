@@ -156,7 +156,8 @@ export function ExerciseCard({
       name,
       number: workingNumber,
       // A drop continues a working set, so the first working set cannot become one.
-      canDrop: !set.warmup && (drop || exercise.sets.slice(0, index).some(isWorkingSet)),
+      // Not offered for holds; a drop that already exists can still be turned back.
+      canDrop: !set.warmup && (drop || (!timed && exercise.sets.slice(0, index).some(isWorkingSet))),
       previous: previousFor(exercise, set.id),
     };
   });
@@ -372,7 +373,7 @@ export function ExerciseCard({
               </Sheet>
             )}
 
-            {exercise.weightConvention === 'added_load' && (
+            {exercise.weightConvention === 'added_load' && !timed && (
               <div role="group" aria-label="Typ zátěže" className="grid grid-cols-2 gap-1">
                 {[
                   { assisted: false, text: 'Přidaná zátěž' },
@@ -450,10 +451,12 @@ export function ExerciseCard({
                 <Plus aria-hidden className="size-4" />
                 Série
               </button>
-              <button type="button" className={textButton} onClick={actions.addDropSet} aria-label={`Přidat shazovačku, ${exercise.name}`}>
-                <CornerDownRight aria-hidden className="size-4" />
-                Shazovačka
-              </button>
+              {!timed && (
+                <button type="button" className={textButton} onClick={actions.addDropSet} aria-label={`Přidat shazovačku, ${exercise.name}`}>
+                  <CornerDownRight aria-hidden className="size-4" />
+                  Shazovačka
+                </button>
+              )}
               <button type="button" className={`${textButton} ml-auto`} onClick={actions.finish} aria-label={`Ukončit cvik ${exercise.name}`}>
                 <Flag aria-hidden className="size-4" />
                 Ukončit

@@ -27,6 +27,8 @@ export interface FeedSet {
   exercisePosition: number;
   weightKg: number | null;
   reps: number | null;
+  /** Seconds held, for a timed set; `reps` is null then. */
+  durationSeconds?: number | null;
   completed: boolean;
   warmup: boolean;
 }
@@ -117,7 +119,7 @@ export async function getFeed(userId: string): Promise<FeedItem[]> {
     .select(
       `id, day_label, completed_at,
        profiles ( display_name ),
-       workout_sets ( exercise_name, weight_convention, exercise_position, weight_kg, reps, completed, warmup )`,
+       workout_sets ( exercise_name, weight_convention, exercise_position, weight_kg, reps, duration_seconds, completed, warmup )`,
     )
     .neq('user_id', userId)
     .not('completed_at', 'is', null)
@@ -135,6 +137,7 @@ export async function getFeed(userId: string): Promise<FeedItem[]> {
       exercisePosition: s.exercise_position,
       weightKg: s.weight_kg,
       reps: s.reps,
+      durationSeconds: s.duration_seconds,
       completed: s.completed,
       warmup: s.warmup,
     })),

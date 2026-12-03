@@ -47,6 +47,9 @@ const defaultRange = (trackingType: TrackingType) => (trackingType === 'duration
 
 const isAssisted = (previous: PreviousSet[]) => previous.some((p) => p.weightKg !== null && p.weightKg < 0);
 
+/** Only bodyweight work counted in repetitions can be assisted; a hold has no such switch. */
+const canBeAssisted = (e: { weightConvention: string; trackingType?: TrackingType }) => e.weightConvention === 'added_load' && e.trackingType !== 'duration';
+
 /** Decided before the workout starts, e.g. sore legs: leave an exercise out or do another one instead. */
 export type StartAdjustment = { kind: 'skip' } | { kind: 'replace'; exercise: CatalogExercise };
 
@@ -98,7 +101,7 @@ export function createDraft(input: {
         },
         supersetKey: e.supersetKey,
         skipped: adjustment?.kind === 'skip',
-        assisted: performed.weightConvention === 'added_load' && isAssisted(previous),
+        assisted: canBeAssisted(performed) && isAssisted(previous),
         substitutedFrom: performed.id === e.exerciseId ? null : e.exerciseId,
         ...startingEquipment(previous, input.defaultEquipment?.get(performed.id)),
         previous,
@@ -311,13 +314,13 @@ export function setPrevious(draft: DraftSession, exerciseKey: string, previous: 
     ...e,
     previous,
     suggestion,
-    assisted: e.weightConvention === 'added_load' && e.sets.every((s) => s.weightKg === null) ? isAssisted(previous) : e.assisted,
+    assisted: canBeAssisted(e) && e.sets.every((s) => s.weightKg === null) ? isAssisted(previous) : e.assisted,
   }));
 }
 
 export function setAssisted(draft: DraftSession, exerciseKey: string, assisted: boolean): DraftSession {
   return mapExercise(draft, exerciseKey, (e) =>
-    e.weightConvention === 'added_load' ? { ...e, assisted } : e,
+    canBeAssisted(e) ? { ...e, assisted } : e,
   );
 }
 
@@ -341,7 +344,7 @@ export function substituteExercise(
       trackingType: replacement.trackingType ?? 'reps',
       target: (replacement.trackingType ?? 'reps') === (e.trackingType ?? 'reps') ? e.target : { ...e.target, ...defaultRange(replacement.trackingType ?? 'reps') },
       substitutedFrom: replacement.id === original ? null : original,
-      assisted: replacement.weightConvention === 'added_load' && isAssisted(previous),
+      assisted: canBeAssisted(replacement) && isAssisted(previous),
       skipped: false,
       ...startingEquipment(previous, defaultEquipment),
       previous,

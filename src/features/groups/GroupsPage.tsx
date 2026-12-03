@@ -1,11 +1,10 @@
 import { useState, type FormEvent } from 'react';
-import { formatNumber } from '../../lib/numbers';
 import { useAsync } from '../../lib/use-async';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { Button, ErrorNote, Field } from '../../ui/controls';
 import { Screen } from '../../ui/Screen';
 import { useUserId } from '../auth/auth-context';
-import { sessionHighlights } from './highlights';
+import { formatBest, sessionHighlights } from './highlights';
 import {
   createGroup, deleteGroup, getFeed, getProfile, issueInvite, listGroups, redeemInvite, removeMember, updateProfile,
   type Group,
@@ -129,7 +128,7 @@ export function GroupsPage() {
                               <li key={h.exerciseName} className="flex justify-between gap-3 border-t border-zinc-800 py-1">
                                 <span>{h.exerciseName}</span>
                                 <span className="shrink-0 text-zinc-300 tabular-nums">
-                                  {h.sets}× · nejvíc {h.weightKg === null ? '–' : formatNumber(h.weightKg)} × {h.reps ?? '–'}
+                                  {h.sets}× · nejvíc {formatBest(h)}
                                 </span>
                               </li>
                             ))}

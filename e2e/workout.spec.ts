@@ -679,6 +679,9 @@ test('timed exercise: target in seconds, typed or stepped time, saved, shown and
   await expect(card).toContainText('3 × 30–55 s');
   await expect(card.getByLabel('Opakování, série 1')).toHaveCount(0);
   await expect(card.getByRole('group', { name: 'RIR, série 1' })).toHaveCount(0);
+  // A hold is neither assisted nor dropped, so those switches are not offered.
+  await expect(card.getByRole('group', { name: 'Typ zátěže' })).toHaveCount(0);
+  await expect(card.getByRole('button', { name: /^Přidat shazovačku/ })).toHaveCount(0);
   const done = card.getByRole('button', { name: 'Hotovo, série 1' });
   await expect(done).toBeDisabled();
   // The time is measured elsewhere (a watch) and typed in.
@@ -694,6 +697,7 @@ test('timed exercise: target in seconds, typed or stepped time, saved, shown and
   // Second hold with a load, by the stepper: it starts from the target.
   await card.getByRole('button', { name: 'Přidat čas (série 2)' }).click();
   await expect(card.getByLabel('Čas, série 2')).toHaveValue('30');
+  await expect(card.getByRole('button', { name: 'Shazovačka, série 2' })).toHaveCount(0);
   await card.getByLabel('Váha, série 2').fill('10');
   await card.getByRole('button', { name: 'Hotovo, série 2' }).click();
 
