@@ -279,6 +279,125 @@ describe('plan editing', () => {
   });
 });
 
+describe('several plans', () => {
+  const exercise = (id: string) => ({ exercise_id: id, sets: 3, reps_min: 8, reps_max: 12, rir_min: 1, rir_max: 2, rest_seconds: 120, superset_key: null });
+  const plans = async (user: TestUser) => {
+    const { data, error } = await user.client
+      .from('workout_plans')
+      .select('id, name, activated_at, workout_plan_days(label, position, workout_plan_exercises(exercise_id, position, user_id))')
+      .order('created_at');
+    expect(error).toBeNull();
+    return data!.map((p) => ({
+      id: p.id as string,
+      name: p.name as string,
+      activatedAt: p.activated_at as string | null,
+      days: [...p.workout_plan_days].sort((a, b) => a.position - b.position).map((d) => `${d.label}:${[...d.workout_plan_exercises].sort((a, b) => a.position - b.position).map((e) => e.exercise_id).join(',')}`),
+    }));
+  };
+  const active = async (user: TestUser) => (await user.client.rpc('active_plan_id')).data as string;
+
+  it('a member who never switched keeps the plan they have as the active one', async () => {
+    const gita = await createUser('Gita');
+    const [original] = await plans(gita);
+    expect(original!.activatedAt).toBeNull();
+    expect(await active(gita)).toBe(original!.id);
+
+    // New plans do not take over by themselves.
+    const empty = await gita.client.rpc('create_plan', { p_name: '  Prázdný ' });
+    expect(empty.error).toBeNull();
+    const standard = await gita.client.rpc('create_plan', { p_name: 'Výchozí znovu', p_source: 'default' });
+    const copy = await gita.client.rpc('create_plan', { p_name: 'Kopie', p_source: 'copy' });
+    expect(standard.error ?? copy.error).toBeNull();
+    expect(await active(gita)).toBe(original!.id);
+
+    const all = await plans(gita);
+    expect(all.map((p) => p.name)).toEqual([original!.name, 'Prázdný', 'Výchozí znovu', 'Kopie']);
+    expect(all[1]!.days).toEqual([]);
+    expect(all[2]!.days).toEqual(original!.days);
+    expect(all[3]!.days).toEqual(original!.days);
+    expect(original!.days.length).toBeGreaterThan(0);
+
+    // Saving without a plan id goes to the active plan, with one to that plan only.
+    expect((await gita.client.rpc('save_plan', { p_days: [{ label: 'Jen jedno', exercises: [exercise('deadlift')] }] })).error).toBeNull();
+    expect((await gita.client.rpc('save_plan', { p_days: [{ label: 'Nohy', exercises: [exercise('back_squat')] }], p_plan_id: empty.data })).error).toBeNull();
+    expect((await gita.client.rpc('reset_plan', { p_plan_id: copy.data })).error).toBeNull();
+    const after = await plans(gita);
+    expect(after.map((p) => p.days)).toEqual([['Jen jedno:deadlift'], ['Nohy:back_squat'], original!.days, original!.days]);
+  });
+
+  it('switching, renaming and deleting', async () => {
+    const hugo = await createUser('Hugo');
+    const [first] = await plans(hugo);
+    const second = (await hugo.client.rpc('create_plan', { p_name: 'Druhý', p_source: 'default' })).data as string;
+    const third = (await hugo.client.rpc('create_plan', { p_name: 'Třetí' })).data as string;
+
+    expect((await hugo.client.rpc('activate_plan', { p_plan_id: second })).error).toBeNull();
+    expect(await active(hugo)).toBe(second);
+    expect((await plans(hugo)).find((p) => p.id === second)!.activatedAt).not.toBeNull();
+
+    expect((await hugo.client.rpc('rename_plan', { p_plan_id: second, p_name: ' Síla ' })).error).toBeNull();
+    // Names are unique per member, whatever the case; and not empty.
+    expect((await hugo.client.rpc('rename_plan', { p_plan_id: third, p_name: 'síla' })).error?.code).toBe('23505');
+    expect((await hugo.client.rpc('create_plan', { p_name: 'SÍLA' })).error?.code).toBe('23505');
+    expect((await hugo.client.rpc('rename_plan', { p_plan_id: third, p_name: '   ' })).error).not.toBeNull();
+    expect((await hugo.client.rpc('create_plan', { p_name: 'X', p_source: 'whatever' })).error).not.toBeNull();
+
+    // Deleting the active plan hands over to the next in line, from now.
+    expect((await hugo.client.rpc('delete_plan', { p_plan_id: second })).error).toBeNull();
+    expect(await active(hugo)).toBe(first!.id);
+    expect((await plans(hugo)).find((p) => p.id === first!.id)!.activatedAt).not.toBeNull();
+    expect((await hugo.client.rpc('delete_plan', { p_plan_id: third })).error).toBeNull();
+    // The last plan stays.
+    expect((await hugo.client.rpc('delete_plan', { p_plan_id: first!.id })).error?.message).toContain('last_plan');
+    expect((await plans(hugo)).map((p) => p.name)).toEqual([first!.name]);
+  });
+
+  it('at most ten plans per member', async () => {
+    const ivo = await createUser('Ivo');
+    for (let i = 2; i <= 10; i++) expect((await ivo.client.rpc('create_plan', { p_name: `Plán ${i}` })).error, `plan ${i}`).toBeNull();
+    expect((await ivo.client.rpc('create_plan', { p_name: 'Plán 11' })).error?.message).toContain('too_many_plans');
+    expect(await plans(ivo)).toHaveLength(10);
+  });
+
+  it('nobody reaches another member\'s plans, and nothing works signed out', async () => {
+    const jana = await createUser('Jana');
+    const karel = await createUser('Karel');
+    const [hers] = await plans(jana);
+    const before = await plans(jana);
+
+    for (const call of [
+      karel.client.rpc('activate_plan', { p_plan_id: hers!.id }),
+      karel.client.rpc('rename_plan', { p_plan_id: hers!.id, p_name: 'Ukradený' }),
+      karel.client.rpc('delete_plan', { p_plan_id: hers!.id }),
+      karel.client.rpc('reset_plan', { p_plan_id: hers!.id }),
+      karel.client.rpc('save_plan', { p_days: [{ label: 'A', exercises: [exercise('rdl')] }], p_plan_id: hers!.id }),
+      karel.client.rpc('create_plan', { p_name: 'Opsaný', p_source: 'copy', p_copy_from: hers!.id }),
+    ]) {
+      expect((await call).error?.message).toContain('plan_not_found');
+    }
+    expect(await plans(jana)).toEqual(before);
+    expect((await plans(karel)).map((p) => p.name)).not.toContain('Opsaný');
+    expect((await karel.client.from('workout_plans').select('id').eq('id', hers!.id)).data).toEqual([]);
+    expect((await karel.client.from('workout_plans').update({ activated_at: new Date().toISOString() }).eq('id', hers!.id).select()).data).toEqual([]);
+
+    const anon = anonClient();
+    for (const call of [
+      anon.rpc('active_plan_id'),
+      anon.rpc('create_plan', { p_name: 'X' }),
+      anon.rpc('activate_plan', { p_plan_id: hers!.id }),
+      anon.rpc('rename_plan', { p_plan_id: hers!.id, p_name: 'X' }),
+      anon.rpc('delete_plan', { p_plan_id: hers!.id }),
+      anon.rpc('reset_plan', { p_plan_id: hers!.id }),
+      anon.rpc('fill_plan_from_default', { p_plan: hers!.id, p_uid: jana.id }),
+    ]) {
+      expect((await call).error).not.toBeNull();
+    }
+    // The helper that copies the template is not callable by members either.
+    expect((await karel.client.rpc('fill_plan_from_default', { p_plan: hers!.id, p_uid: jana.id })).error).not.toBeNull();
+    expect(await plans(jana)).toEqual(before);
+  });
+});
+
 describe('session save', () => {
   it('rejects direct table writes', async () => {
     const p = sessionPayload();

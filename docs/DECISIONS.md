@@ -197,7 +197,7 @@ Beze změny dat a pravidel, jen jak se to ovládá.
   cviky ve dni (přidat z katalogu, odebrat, pořadí), předpis (série, opakování, RIR, pauza), superset.
 - **Ukládá se celý naráz** přes `save_plan`: buď se uloží všechno, nebo nic. Funkce běží s právy
   volajícího, takže na cizí plán nedosáhne; čísla hlídají omezení tabulek.
-- **Jeden plán na člena.** Víc plánů není; jednorázový trénink přibyl 2026-12-03, viz „Volný trénink". Vlastní cviky přibyly, viz níže.
+- **Jeden plán na člena** platil do 2026-12-03; viz „Víc plánů" a „Volný trénink" níže. Vlastní cviky přibyly, viz níže.
 - **Dny se střídají podle pořadí a rozlišují názvem**, proto musí být názvy v plánu jedinečné
   (index `workout_plan_days_label_key`). Nejvýš 14 dnů a 30 cviků na den.
 - **Superset** je vazba cviku na ten pod ním. První z dvojice nemá vlastní pauzu.
@@ -305,6 +305,33 @@ Beze změny dat a pravidel, jen jak se to ovládá.
   spadlo zpět na první den. Hledá se v historii uložené v telefonu (posledních 60 tréninků).
 - Volný trénink se počítá do Historie, Progresu i týdenního objemu a ve Skupině je vidět jako každý
   jiný. Uložit ho jako šablonu nebo den plánu nejde; víc plánů dál není.
+
+## Víc plánů (2026-12-03)
+
+- **Člen může mít až 10 pojmenovaných plánů, aktivní je právě jeden.** Přehled, start tréninku i předpis
+  cviku přidaného během tréninku se řídí aktivním. Správa je na Přehled → Plány.
+- **Aktivní je plán, na který se přepnulo naposledy** (`workout_plans.activated_at`); kdo nikdy nepřepnul,
+  má aktivní svůj nejstarší plán. Stávajícím členům se tak nic nezměnilo a migrace nic nepřepisuje.
+  Stejné pravidlo počítá databáze (`active_plan_id()`) i appka.
+- **Nový plán** vzniká jako kopie aktivního, jako výchozí A/B/C, nebo prázdný, a sám se aktivním nestane.
+  Prázdný jde rovnou do editoru; plán bez dnů nejde nastavit jako aktivní.
+- **Po přepnutí se dny střídají od prvního.** Do pořadí se počítají jen tréninky dokončené po přepnutí,
+  takže stejné názvy dnů ve dvou plánech (A v obou) pořadí nepletou. Kdo nepřepnul, má pořadí jako dosud.
+- **Poslední plán smazat nejde.** Smazáním aktivního se aktivním stane ten, na který se přepnulo před ním
+  (jinak nejstarší), a jeho pořadí začíná znovu.
+- **Názvy plánů jsou u člena jedinečné** bez ohledu na velikost písmen, 1 až 80 znaků.
+- **Všechno kolem plánů potřebuje připojení** (založení, přepnutí, přejmenování, smazání, úprava).
+  Trénink z aktivního plánu a volný trénink fungují offline dál; plány se pamatují v telefonu.
+- **Editor upravuje plán, který se otevře** (`/plan/<id>`), i neaktivní. `save_plan` a `reset_plan` berou
+  id plánu; bez něj pracují s aktivním, takže starší verze appky funguje i po migraci.
+- **Historie, progres a minulé hodnoty na plánech nezávisí**, vedou se po cvicích. Rozdělaný trénink má
+  vlastní kopii předpisu a přepnutí se ho netýká.
+- **Výběr dne mimo pořadí** šel vždy (řádek dnů na Přehledu), jen nebyl poznat. Nad řádkem je teď
+  nápověda a po výběru text, že jde o den mimo pořadí; pořadí naváže za odcvičeným dnem.
+- Migrace `20261203120000_multiple_plans.sql`: žádná nová tabulka, dva sloupce, index na název a funkce
+  `create_plan`, `rename_plan`, `activate_plan`, `delete_plan`, `active_plan_id`. Všechny jen pro
+  přihlášené a jen nad vlastními plány; pomocná funkce pro kopii výchozího plánu není volatelná přes API.
+- Sdílení plánů s kamarády a plánování plánů v čase nejsou.
 
 ## Otevřené
 

@@ -1,4 +1,4 @@
-import { ChevronRight, Dumbbell, Pencil, Play, Shuffle, SlidersHorizontal } from 'lucide-react';
+import { ChevronRight, Dumbbell, Layers, Pencil, Play, Shuffle, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useAsync } from '../../lib/use-async';
@@ -80,13 +80,14 @@ export function DashboardPage() {
   const data = useAsync(userId, async () => {
     // Kept in the phone so a workout started without a connection can still fill in the machines.
     void listEquipment(userId).catch(() => undefined);
-    const [plan, last, history] = await Promise.all([
-      planRepository.getPlan(userId),
+    const [plans, last, history] = await Promise.all([
+      planRepository.getPlans(userId),
       planRepository.getLastCompletedSession(userId),
       // Only decorates the list with last time's numbers; the dashboard works without it.
       getHistory(userId).catch(() => ({ sessions: [], offline: true })),
     ]);
-    return { plan, last, sessions: history.sessions, lastSets: lastSetsByExercise(history.sessions) };
+    const plan = plans.plans.find((p) => p.id === plans.activeId) ?? null;
+    return { plan, planCount: plans.plans.length, activatedAt: plans.activatedAt, last, sessions: history.sessions, lastSets: lastSetsByExercise(history.sessions) };
   });
 
   // A workout leaving the queue has just reached the server. What was loaded in between may have
@@ -133,10 +134,10 @@ export function DashboardPage() {
       {data.status === 'ready' &&
         data.data.plan &&
         (() => {
-          const { plan, last, sessions, lastSets } = data.data;
+          const { plan, planCount, activatedAt, last, sessions, lastSets } = data.data;
           const labels = plan.days.map((d) => d.label);
-          // A workout outside the plan does not move the rotation.
-          const next = nextDayLabel(labels, lastPlannedLabel(labels, [...sessions, last]));
+          // A workout outside the plan does not move the rotation, nor does one from before the switch to this plan.
+          const next = nextDayLabel(labels, lastPlannedLabel(labels, [...sessions, last], activatedAt));
           const shown = plan.days.find((d) => d.label === (chosenLabel ?? next)) ?? plan.days[0];
           const resuming = draft.status === 'ready' && !!draft.data;
 
@@ -144,10 +145,10 @@ export function DashboardPage() {
             <>
               <section aria-labelledby="next-heading" className="pb-3">
                 <p id="next-heading" className="text-xs text-zinc-400">
-                  Další v pořadí
+                  Další v pořadí{planCount > 1 && ` · ${plan.name}`}
                 </p>
                 <p className="text-3xl leading-tight font-bold" data-testid="next-day">
-                  Trénink {next}
+                  {next === null ? 'Plán bez dnů' : `Trénink ${next}`}
                 </p>
                 <p className="text-sm text-zinc-400">
                   {last?.completedAt
@@ -155,6 +156,18 @@ export function DashboardPage() {
                     : 'Zatím žádný dokončený trénink.'}
                 </p>
               </section>
+
+              {plan.days.length === 0 && (
+                <p className="rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-3 text-sm text-zinc-300">
+                  Aktivní plán {plan.name} zatím nemá žádný den. Přidej je v úpravě plánu, nebo přepni na jiný plán.
+                </p>
+              )}
+
+              {plan.days.length > 1 && (
+                <p className="pb-1 text-xs text-zinc-400" data-testid="day-choice">
+                  {shown && shown.label !== next ? `Vybráno mimo pořadí: trénink ${shown.label}. Pořadí pak naváže za ním.` : 'Chceš dnes jiný den? Klepni na něj.'}
+                </p>
+              )}
 
               <nav aria-label="Dny plánu" className="grid grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] gap-1 rounded-xl bg-zinc-900 p-1">
                 {plan.days.map((day) => (
@@ -184,6 +197,10 @@ export function DashboardPage() {
                   <Pencil aria-hidden className="size-4" />
                   Upravit plán
                 </Link>
+                <Link to="/plany" className="flex min-h-11 w-fit items-center gap-2 rounded-lg px-3 text-sm text-zinc-300 active:bg-zinc-800">
+                  <Layers aria-hidden className="size-4" />
+                  Plány
+                </Link>
                 {!resuming && (
                   <button
                     type="button"
@@ -198,7 +215,7 @@ export function DashboardPage() {
               </div>
 
               {/* The start button sits above the tab bar, under the thumb, and never scrolls away. */}
-              <div className="h-20" />
+              <div className="h-28" />
               <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom)+1px)] z-10 bg-zinc-950/95 backdrop-blur">
                 <div className="mx-auto w-full max-w-md space-y-2 px-4 py-2">
                   <ErrorNote>{startError}</ErrorNote>

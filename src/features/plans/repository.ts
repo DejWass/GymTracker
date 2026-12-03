@@ -2,15 +2,33 @@ import { localDb, networkFirst, readCache, writeCache } from '../../lib/local-db
 import { supabase } from '../../lib/supabase';
 import { LAST_COMPLETED_KEY } from '../workout/finish-workout';
 import { createSupabasePlanRepository } from './supabase-repository';
-import type { PlanRepository, SessionSummary } from './types';
+import type { Plan, PlanRepository, PlanSet, SessionSummary } from './types';
 
 const remote = createSupabasePlanRepository(supabase);
 
 const completedTime = (s: SessionSummary | null) => (s?.completedAt ? Date.parse(s.completedAt) : 0);
 
+/** What a phone that last ran the version with a single plan remembers. */
+const LEGACY_PLAN_KEY = 'plan';
+
+async function getPlans(userId: string): Promise<PlanSet> {
+  try {
+    return await networkFirst(userId, 'plans', () => remote.getPlans(userId));
+  } catch (error) {
+    // Offline right after the update: the single plan remembered by the previous version still serves.
+    const legacy = await readCache<Plan>(userId, LEGACY_PLAN_KEY);
+    if (!legacy) throw error;
+    return { plans: [legacy], activeId: legacy.id, activatedAt: null };
+  }
+}
+
 /** Server data with the phone as a fallback, so the dashboard works without a connection. */
 export const planRepository: PlanRepository = {
-  getPlan: (userId) => networkFirst(userId, 'plan', () => remote.getPlan(userId)),
+  getPlans,
+  async getPlan(userId) {
+    const set = await getPlans(userId);
+    return set.plans.find((p) => p.id === set.activeId) ?? null;
+  },
 
   // A workout finished on this phone may not have reached the server yet: the newer one wins.
   async getLastCompletedSession(userId) {

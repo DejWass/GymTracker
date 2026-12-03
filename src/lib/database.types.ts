@@ -291,14 +291,14 @@ isOneToOne: false
                   ]
                 },"workout_plans": {
                   Row: {
-                    "id": string,"name": string,"user_id": string
+                    "activated_at": string | null,"created_at": string,"id": string,"name": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "id"?: string,"name": string,"user_id": string
+                    "activated_at"?: string | null,"created_at"?: string,"id"?: string,"name": string,"user_id": string
                   }
                   Update: {
-                    "id"?: string,"name"?: string,"user_id"?: string
+                    "activated_at"?: string | null,"created_at"?: string,"id"?: string,"name"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -367,17 +367,32 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "can_see_profile":
+            "activate_plan":
+{ Args: { "p_plan_id": string }; Returns: undefined
+                           },
+"active_plan_id":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           },
+"can_see_profile":
 { Args: { "u": string }; Returns: boolean
                            },
 "can_see_progress":
 { Args: { "u": string }; Returns: boolean
                            },
+"create_plan":
+{ Args: { "p_copy_from"?: string,"p_name": string,"p_source"?: string }; Returns: string
+                           },
 "delete_my_account":
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
+"delete_plan":
+{ Args: { "p_plan_id": string }; Returns: undefined
+                           },
 "delete_session":
 { Args: { "p_expected_revision": number,"p_id": string }; Returns: undefined
+                           },
+"fill_plan_from_default":
+{ Args: { "p_plan": string,"p_uid": string }; Returns: undefined
                            },
 "is_member":
 { Args: { "g": string }; Returns: boolean
@@ -393,11 +408,14 @@ isOneToOne: false
 "redeem_invite":
 { Args: { "p_code": string }; Returns: string
                            },
+"rename_plan":
+{ Args: { "p_name": string,"p_plan_id": string }; Returns: undefined
+                           },
 "reset_plan":
-{ Args: Record<PropertyKey, never>; Returns: undefined
+{ Args: { "p_plan_id"?: string }; Returns: undefined
                            },
 "save_plan":
-{ Args: { "p_days": Json }; Returns: undefined
+{ Args: { "p_days": Json,"p_plan_id"?: string }; Returns: undefined
                            },
 "save_session":
 { Args: { "p_expected_revision": number,"p_session": Json }; Returns: number

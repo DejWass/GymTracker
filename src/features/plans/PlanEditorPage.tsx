@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, ChevronLeft, Link2, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
 import { useAsync } from '../../lib/use-async';
 import { ConfirmDialog, Sheet } from '../../ui/ConfirmDialog';
 import { Button, ErrorNote } from '../../ui/controls';
@@ -24,9 +24,13 @@ const iconButton = 'flex size-11 shrink-0 items-center justify-center rounded-lg
 
 export function PlanEditorPage() {
   const userId = useUserId();
-  const loaded = useAsync(userId, async () => {
-    const [plan, catalog] = await Promise.all([planRepository.getPlan(userId), sessionRepository.getCatalog()]);
-    return { days: fromPlan(plan, newKey), catalog };
+  // Without an id in the address it is the active plan, reached from the overview.
+  const { planId } = useParams();
+  const navigate = useNavigate();
+  const loaded = useAsync(`${userId}:${planId ?? ''}`, async () => {
+    const [set, catalog] = await Promise.all([planRepository.getPlans(userId), sessionRepository.getCatalog()]);
+    const plan = set.plans.find((p) => p.id === (planId ?? set.activeId)) ?? null;
+    return { plan, days: fromPlan(plan, newKey), catalog };
   });
 
   if (loaded.status === 'loading') {
@@ -50,12 +54,33 @@ export function PlanEditorPage() {
       </Screen>
     );
   }
-  return <Editor initial={loaded.data.days} catalog={loaded.data.catalog} />;
+  if (!loaded.data.plan) {
+    return (
+      <Screen>
+        <div className="space-y-3 pt-8">
+          <ErrorNote>Tenhle plán už neexistuje.</ErrorNote>
+          <Button variant="ghost" onClick={() => navigate('/plany', { replace: true })}>
+            Zpět na plány
+          </Button>
+        </div>
+      </Screen>
+    );
+  }
+  const { plan } = loaded.data;
+  return <Editor key={plan.id} plan={{ id: plan.id, name: plan.name }} back={planId ? '/plany' : '/'} initial={loaded.data.days} catalog={loaded.data.catalog} />;
 }
 
 type Asking = 'none' | 'leave' | 'reset' | 'deleteDay';
 
-function Editor({ initial, catalog: loadedCatalog }: { initial: EditDay[]; catalog: CatalogExercise[] }) {
+interface EditorProps {
+  plan: { id: string; name: string };
+  /** Where the editor was opened from and returns to. */
+  back: '/' | '/plany';
+  initial: EditDay[];
+  catalog: CatalogExercise[];
+}
+
+function Editor({ plan, back, initial, catalog: loadedCatalog }: EditorProps) {
   const navigate = useNavigate();
   // Exercises created from here are usable at once, without loading the catalog again.
   const [created, setCreated] = useState<CatalogExercise[]>([]);
@@ -78,7 +103,7 @@ function Editor({ initial, catalog: loadedCatalog }: { initial: EditDay[]; catal
     setError(null);
     try {
       await action();
-      navigate('/', { replace: true });
+      navigate(back, { replace: true });
     } catch (cause) {
       console.error(cause);
       setError(failure);
@@ -91,13 +116,13 @@ function Editor({ initial, catalog: loadedCatalog }: { initial: EditDay[]; catal
       <header className="pb-3">
         <button
           type="button"
-          onClick={() => (dirty ? setAsking('leave') : navigate('/'))}
+          onClick={() => (dirty ? setAsking('leave') : navigate(back))}
           className="-ml-2 flex min-h-11 items-center gap-0.5 pr-2 text-sm text-zinc-300"
         >
           <ChevronLeft aria-hidden className="size-5" />
-          Přehled
+          {back === '/' ? 'Přehled' : 'Plány'}
         </button>
-        <h1 className="text-2xl font-bold">Můj plán</h1>
+        <h1 className="truncate text-2xl font-bold">{plan.name}</h1>
         <p className="text-sm text-zinc-400">Dny se střídají v tomhle pořadí. Změny platí od dalšího tréninku, historie se nemění.</p>
       </header>
 
@@ -204,7 +229,7 @@ function Editor({ initial, catalog: loadedCatalog }: { initial: EditDay[]; catal
           {problem && <p className="text-sm text-amber-200">{problem}</p>}
           <Button
             disabled={busy || !dirty || problem !== null}
-            onClick={() => void run(() => savePlan(toPayload(days)), 'Plán se nepodařilo uložit. Potřebuje připojení k internetu.')}
+            onClick={() => void run(() => savePlan(plan.id, toPayload(days)), 'Plán se nepodařilo uložit. Potřebuje připojení k internetu.')}
           >
             {busy ? 'Ukládám…' : dirty ? 'Uložit plán' : 'Žádné změny'}
           </Button>
@@ -239,7 +264,7 @@ function Editor({ initial, catalog: loadedCatalog }: { initial: EditDay[]; catal
             <Button variant="ghost" onClick={() => setAsking('none')}>
               Zpět k úpravám
             </Button>
-            <Button onClick={() => navigate('/')} className="bg-red-500 text-white active:bg-red-400">
+            <Button onClick={() => navigate(back)} className="bg-red-500 text-white active:bg-red-400">
               Zahodit úpravy
             </Button>
           </div>
@@ -270,7 +295,7 @@ function Editor({ initial, catalog: loadedCatalog }: { initial: EditDay[]; catal
       )}
       {asking === 'reset' && (
         <ConfirmDialog label="Vrátit výchozí plán" onCancel={() => setAsking('none')}>
-          <p>Nahradit celý plán výchozím A / B / C? Tvoje úpravy plánu zmizí. Zapsané tréninky zůstanou.</p>
+          <p>Nahradit celý plán {plan.name} výchozím A / B / C? Tvoje úpravy plánu zmizí. Zapsané tréninky zůstanou.</p>
           <div className="grid grid-cols-2 gap-2">
             <Button variant="ghost" onClick={() => setAsking('none')}>
               Zpět
@@ -280,7 +305,7 @@ function Editor({ initial, catalog: loadedCatalog }: { initial: EditDay[]; catal
               className="bg-red-500 text-white active:bg-red-400"
               onClick={() => {
                 setAsking('none');
-                void run(resetPlan, 'Výchozí plán se nepodařilo vrátit. Potřebuje připojení k internetu.');
+                void run(() => resetPlan(plan.id), 'Výchozí plán se nepodařilo vrátit. Potřebuje připojení k internetu.');
               }}
             >
               Vrátit výchozí

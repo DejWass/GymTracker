@@ -9,6 +9,7 @@ import { GroupsPage } from './features/groups/GroupsPage';
 import { HistoryPage } from './features/history/HistoryPage';
 import { SessionPage } from './features/history/SessionPage';
 import { PlanEditorPage } from './features/plans/PlanEditorPage';
+import { PlansPage } from './features/plans/PlansPage';
 import { ProgressPage } from './features/progress/ProgressPage';
 import { SettingsPage } from './features/settings/SettingsPage';
 import { useSyncRunner } from './features/sync/sync';
@@ -60,6 +61,8 @@ function SignedIn({ userId }: { userId: string }) {
       <Route path="/nastaveni" element={<SettingsPage />} />
       <Route path="/stroje" element={<EquipmentPage />} />
       <Route path="/plan" element={<PlanEditorPage />} />
+      <Route path="/plan/:planId" element={<PlanEditorPage />} />
+      <Route path="/plany" element={<PlansPage />} />
       <Route path="/cviky" element={<ExercisesPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

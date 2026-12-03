@@ -534,10 +534,100 @@ test('free workout: starts empty, exercises are added while training, the plan r
   await expect(sessions.nth(1)).toContainText('Trénink A');
 });
 
+test('several plans: create, edit, switch, rename and delete; the rotation starts over after a switch', async ({ page }) => {
+  await signUp(page);
+
+  // Any day can be done out of turn; the rotation carries on after it.
+  await expect(page.getByTestId('day-choice')).toHaveText('Chceš dnes jiný den? Klepni na něj.');
+  await page.getByRole('navigation', { name: 'Dny plánu' }).getByRole('button', { name: /^C/ }).click();
+  await expect(page.getByTestId('day-choice')).toContainText('Vybráno mimo pořadí: trénink C');
+  await page.getByRole('button', { name: 'Začít trénink C' }).click();
+  await logFirstPressSet(page, '20');
+  await finish(page);
+  await expect(page.getByTestId('next-day')).toHaveText('Trénink A');
+
+  // One plan to begin with: the active one, which cannot be deleted.
+  await page.getByRole('link', { name: 'Plány' }).click();
+  await expect(page.getByRole('heading', { name: 'Plány' })).toBeVisible();
+  const plans = page.getByRole('list', { name: 'Plány' });
+  const original = plans.getByRole('region', { name: 'Full Body Club A/B/C' });
+  await expect(original).toContainText('Aktivní');
+  await expect(original).toContainText('3 dny · A / B / C');
+  await expect(original.getByRole('button', { name: /^Smazat plán/ })).toBeDisabled();
+
+  // A copy, then an empty one that goes straight to the editor.
+  await page.getByRole('button', { name: 'Nový plán' }).click();
+  let form = page.getByRole('dialog', { name: 'Nový plán' });
+  await expect(form.getByRole('button', { name: 'Založit plán' })).toBeDisabled();
+  await form.getByLabel('Název plánu').fill('full body club a/b/c');
+  await form.getByRole('button', { name: 'Založit plán' }).click();
+  await expect(form.getByRole('alert')).toContainText('s tímhle názvem už máš');
+  await form.getByLabel('Název plánu').fill('Kopie');
+  await form.getByRole('button', { name: 'Založit plán' }).click();
+  const copy = plans.getByRole('region', { name: 'Kopie' });
+  await expect(copy).toContainText('3 dny · A / B / C');
+  await expect(copy).not.toContainText('Aktivní');
+
+  await page.getByRole('button', { name: 'Nový plán' }).click();
+  form = page.getByRole('dialog', { name: 'Nový plán' });
+  await form.getByLabel('Název plánu').fill('Síla');
+  await form.getByRole('radio', { name: /^Prázdný/ }).check();
+  await form.getByRole('button', { name: 'Založit plán' }).click();
+  await expect(page.getByRole('heading', { name: 'Síla' })).toBeVisible();
+  await page.getByRole('navigation', { name: 'Dny plánu' }).getByRole('button', { name: 'Den', exact: true }).click();
+  await page.getByRole('button', { name: 'Přidat cvik' }).click();
+  const catalog = page.getByRole('dialog');
+  await catalog.getByLabel('Hledat cvik').fill('Deadlift');
+  await catalog.getByRole('button', { name: 'Deadlift', exact: true }).click();
+  await page.getByRole('button', { name: 'Uložit plán' }).click();
+
+  // Back on the list: the new plan is there, not active until switched to.
+  await expect(page.getByRole('heading', { name: 'Plány' })).toBeVisible();
+  const strength = plans.getByRole('region', { name: 'Síla' });
+  await expect(strength).toContainText('1 den · A · 3 sérií');
+  await page.getByRole('link', { name: 'Přehled' }).click();
+  await expect(page.getByTestId('next-day')).toHaveText('Trénink A');
+  await expect(page.getByRole('region', { name: 'Cviky, trénink A' })).toContainText('Low Incline Dumbbell Press');
+
+  // Switching: the overview follows the new plan and shows its name.
+  await page.getByRole('link', { name: 'Plány' }).click();
+  await strength.getByRole('button', { name: 'Nastavit jako aktivní' }).click();
+  await expect(strength).toContainText('Aktivní');
+  await expect(original).not.toContainText('Aktivní');
+  await page.getByRole('link', { name: 'Přehled' }).click();
+  await expect(page.getByText('Další v pořadí · Síla')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Cviky, trénink A' })).toContainText('Deadlift');
+  await expect(page.getByRole('region', { name: 'Cviky, trénink A' })).not.toContainText('Low Incline Dumbbell Press');
+
+  // Back to the copy: its rotation starts from the first day, although C was the last one done.
+  await page.getByRole('link', { name: 'Plány' }).click();
+  await copy.getByRole('button', { name: 'Nastavit jako aktivní' }).click();
+  await expect(copy).toContainText('Aktivní');
+  await copy.getByRole('button', { name: 'Přejmenovat plán Kopie' }).click();
+  const rename = page.getByRole('dialog', { name: 'Přejmenovat plán' });
+  await rename.getByLabel('Název plánu').fill('Objem');
+  await rename.getByRole('button', { name: 'Uložit název' }).click();
+  const volume = plans.getByRole('region', { name: 'Objem' });
+  await expect(volume).toContainText('Aktivní');
+  await page.getByRole('link', { name: 'Přehled' }).click();
+  await expect(page.getByText('Další v pořadí · Objem')).toBeVisible();
+  await expect(page.getByTestId('next-day')).toHaveText('Trénink A');
+
+  // Deleting the active plan hands over to the one that was active before it.
+  await page.getByRole('link', { name: 'Plány' }).click();
+  await volume.getByRole('button', { name: 'Smazat plán Objem' }).click();
+  await expect(page.getByRole('alertdialog')).toContainText('aktivní plán');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Smazat plán' }).click();
+  await expect(plans.getByRole('listitem')).toHaveCount(2);
+  await expect(strength).toContainText('Aktivní');
+  await expect(original).not.toContainText('Aktivní');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
 test('build an own plan: days, exercises, prescription and superset; reset to the default', async ({ page }) => {
   await signUp(page);
   await page.getByRole('link', { name: 'Upravit plán' }).click();
-  await expect(page.getByRole('heading', { name: 'Můj plán' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Full Body Club A/B/C' })).toBeVisible();
   const save = page.getByRole('button', { name: /Uložit plán|Žádné změny/ });
   await expect(save).toBeDisabled();
 

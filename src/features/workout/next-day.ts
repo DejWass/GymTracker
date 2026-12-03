@@ -15,11 +15,15 @@ export function nextDayLabel(dayLabels: readonly string[], lastCompletedLabel: s
 export function lastPlannedLabel(
   dayLabels: readonly string[],
   completed: ReadonlyArray<{ dayLabel: string; completedAt: string | null } | null | undefined>,
+  /** When the member switched to this plan: workouts before that belonged to another plan. */
+  since: string | null = null,
 ): string | null {
+  const from = since === null ? -Infinity : Date.parse(since);
   let newest: { dayLabel: string; at: number } | null = null;
   for (const session of completed) {
     if (!session?.completedAt || !dayLabels.includes(session.dayLabel)) continue;
     const at = Date.parse(session.completedAt);
+    if (at < from) continue;
     if (!newest || at > newest.at) newest = { dayLabel: session.dayLabel, at };
   }
   return newest?.dayLabel ?? null;

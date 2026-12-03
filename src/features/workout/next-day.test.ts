@@ -44,6 +44,22 @@ describe('lastPlannedLabel', () => {
   });
 });
 
+describe('lastPlannedLabel after switching plans', () => {
+  const days = ['A', 'B', 'C'];
+  const done = (dayLabel: string, day: number) => ({ dayLabel, completedAt: `2026-12-${String(day).padStart(2, '0')}T10:00:00.000Z` });
+
+  it('starts the new plan from its first day, whatever was done under the old one', () => {
+    const history = [done('A', 1), done('B', 2)];
+    const switched = '2026-12-03T08:00:00.000Z';
+    expect(lastPlannedLabel(days, history, switched)).toBeNull();
+    expect(nextDayLabel(days, lastPlannedLabel(days, history, switched))).toBe('A');
+    // Workouts since the switch move it on.
+    expect(nextDayLabel(days, lastPlannedLabel(days, [...history, done('A', 4)], switched))).toBe('B');
+    // A member who never switched keeps the rotation they had.
+    expect(nextDayLabel(days, lastPlannedLabel(days, history, null))).toBe('C');
+  });
+});
+
 describe('labels', () => {
   it('names a workout outside the plan differently from a plan day', () => {
     expect(workoutTitle('A')).toBe('Trénink A');

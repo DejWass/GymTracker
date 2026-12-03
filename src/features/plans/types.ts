@@ -39,6 +39,14 @@ export interface Plan {
   days: PlanDay[];
 }
 
+/** All plans of a member, oldest first, and which of them is the active one. */
+export interface PlanSet {
+  plans: Plan[];
+  activeId: string | null;
+  /** When the member switched to the active plan; null when they never switched. The rotation of days counts from here. */
+  activatedAt: string | null;
+}
+
 export interface SessionSummary {
   id: string;
   dayLabel: string;
@@ -48,6 +56,8 @@ export interface SessionSummary {
 
 /** UI talks to this, never to Supabase or IndexedDB directly. */
 export interface PlanRepository {
+  /** The active plan. */
   getPlan(userId: string): Promise<Plan | null>;
+  getPlans(userId: string): Promise<PlanSet>;
   getLastCompletedSession(userId: string): Promise<SessionSummary | null>;
 }
