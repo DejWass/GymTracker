@@ -328,6 +328,8 @@ Beze změny dat a pravidel, jen jak se to ovládá.
   vlastní kopii předpisu a přepnutí se ho netýká.
 - **Výběr dne mimo pořadí** šel vždy (řádek dnů na Přehledu), jen nebyl poznat. Nad řádkem je teď
   nápověda a po výběru text, že jde o den mimo pořadí; pořadí naváže za odcvičeným dnem.
+  Při rozdělaném tréninku nápověda místo toho říká, že jiný půjde začít až po jeho dokončení
+  nebo zahození.
 - Migrace `20261203120000_multiple_plans.sql`: žádná nová tabulka, dva sloupce, index na název a funkce
   `create_plan`, `rename_plan`, `activate_plan`, `delete_plan`, `active_plan_id`. Všechny jen pro
   přihlášené a jen nad vlastními plány; pomocná funkce pro kopii výchozího plánu není volatelná přes API.

@@ -163,10 +163,17 @@ export function DashboardPage() {
                 </p>
               )}
 
-              {plan.days.length > 1 && (
-                <p className="pb-1 text-xs text-zinc-400" data-testid="day-choice">
-                  {shown && shown.label !== next ? `Vybráno mimo pořadí: trénink ${shown.label}. Pořadí pak naváže za ním.` : 'Chceš dnes jiný den? Klepni na něj.'}
+              {/* With a workout in progress nothing else can be started, so the days are only for looking. */}
+              {draft.status === 'ready' && draft.data ? (
+                <p className="pb-1 text-xs text-amber-200" data-testid="day-choice">
+                  Máš rozdělaný {workoutName(draft.data.dayLabel)}. Jiný půjde začít, až ho dokončíš nebo zahodíš.
                 </p>
+              ) : (
+                plan.days.length > 1 && (
+                  <p className="pb-1 text-xs text-zinc-400" data-testid="day-choice">
+                    {shown && shown.label !== next ? `Vybráno mimo pořadí: trénink ${shown.label}. Pořadí pak naváže za ním.` : 'Chceš dnes jiný den? Klepni na něj.'}
+                  </p>
+                )
               )}
 
               <nav aria-label="Dny plánu" className="grid grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] gap-1 rounded-xl bg-zinc-900 p-1">

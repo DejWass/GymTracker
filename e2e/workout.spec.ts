@@ -542,6 +542,12 @@ test('several plans: create, edit, switch, rename and delete; the rotation start
   await page.getByRole('navigation', { name: 'Dny plánu' }).getByRole('button', { name: /^C/ }).click();
   await expect(page.getByTestId('day-choice')).toContainText('Vybráno mimo pořadí: trénink C');
   await page.getByRole('button', { name: 'Začít trénink C' }).click();
+  // While a workout is in progress another day cannot be started, and the overview says so.
+  await page.getByRole('button', { name: 'Přehled' }).click();
+  await expect(page.getByTestId('day-choice')).toHaveText('Máš rozdělaný trénink C. Jiný půjde začít, až ho dokončíš nebo zahodíš.');
+  await page.getByRole('navigation', { name: 'Dny plánu' }).getByRole('button', { name: /^A/ }).click();
+  await expect(page.getByRole('button', { name: /^Začít trénink/ })).toHaveCount(0);
+  await page.getByRole('button', { name: /^Pokračovat v tréninku C/ }).click();
   await logFirstPressSet(page, '20');
   await finish(page);
   await expect(page.getByTestId('next-day')).toHaveText('Trénink A');
