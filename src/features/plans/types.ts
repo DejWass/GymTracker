@@ -24,6 +24,8 @@ export interface PlanExercise {
   rirMax: number;
   restSeconds: number;
   supersetKey: string | null;
+  /** Machine chosen in the plan: the exercise starts on it whatever was used last time. */
+  equipment?: { id: string; name: string } | null;
 }
 
 export interface PlanDay {

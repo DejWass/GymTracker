@@ -630,6 +630,60 @@ test('several plans: create, edit, switch, rename and delete; the rotation start
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
+test('machine set in the plan and bodyweight kept in settings are filled in at the start', async ({ page }) => {
+  await signUp(page);
+
+  // Bodyweight is kept with the account; nonsense is refused.
+  await page.getByRole('navigation', { name: 'Hlavní' }).getByRole('link', { name: 'Nastavení' }).click();
+  const weight = page.getByLabel('Tělesná váha v kg');
+  await weight.fill('5');
+  await expect(page.getByRole('alert')).toContainText('Zadej váhu mezi 20 a 400 kg');
+  await expect(page.getByRole('button', { name: 'Uložit váhu' })).toBeDisabled();
+  await weight.fill('82,5');
+  await page.getByRole('button', { name: 'Uložit váhu' }).click();
+  await expect(page.getByRole('button', { name: 'Uloženo' })).toBeVisible();
+
+  // The plan chooses a machine for Hack Squat.
+  await page.getByRole('link', { name: 'Trénink' }).click();
+  await page.getByRole('link', { name: 'Upravit plán' }).click();
+  const row = page.getByRole('region', { name: 'Hack Squat' });
+  await row.getByRole('button', { expanded: false }).click();
+  await row.getByRole('button', { name: 'Stroj: podle minula' }).click();
+  const machine = uniqueName('Hack u okna');
+  const sheet = page.getByRole('dialog');
+  await expect(sheet.getByRole('button', { name: /^Podle minula/ })).toBeVisible();
+  await sheet.getByLabel('Hledat nebo přidat stroj').fill(machine);
+  await sheet.getByRole('button', { name: `Přidat stroj ${machine}` }).click();
+  await expect(row.getByRole('button', { name: `Stroj: ${machine}` })).toBeVisible();
+  await page.getByRole('button', { name: 'Uložit plán' }).click();
+  await expect(page.getByTestId('next-day')).toHaveText('Trénink A');
+
+  // The workout starts on that machine and with the bodyweight from settings.
+  await page.getByRole('button', { name: 'Začít trénink A' }).click();
+  const squat = page.getByRole('region', { name: 'Hack Squat' });
+  await open(squat);
+  await expect(squat.getByRole('button', { name: `Stroj: ${machine}` })).toBeVisible();
+  await expect(page.getByLabel('Tělesná váha v kg')).toHaveValue('82,5');
+
+  // Both can be changed for the day; next time the plan and the settings apply again.
+  const other = uniqueName('Hack u dveří');
+  await pickMachine(page, squat, other, true);
+  await squat.getByLabel('Váha, série 1').fill('100');
+  await squat.getByLabel('Opakování, série 1').fill('10');
+  await squat.getByRole('button', { name: 'Hotovo, série 1' }).click();
+  await page.getByLabel('Tělesná váha v kg').fill('84');
+  await page.getByLabel('Tělesná váha v kg').blur();
+  await expect(page.getByTestId('progress')).toHaveAttribute('data-saved', 'true');
+  await finish(page);
+  await page.getByRole('navigation', { name: 'Dny plánu' }).getByRole('button', { name: /^A/ }).click();
+  await page.getByRole('button', { name: 'Začít trénink A' }).click();
+  await open(squat);
+  await expect(squat.getByRole('button', { name: `Stroj: ${machine}` })).toBeVisible();
+  // Numbers from the other machine are no baseline on the plan's machine.
+  await expect(squat.getByTestId('previous')).toHaveCount(0);
+  await expect(page.getByLabel('Tělesná váha v kg')).toHaveValue('82,5');
+});
+
 test('build an own plan: days, exercises, prescription and superset; reset to the default', async ({ page }) => {
   await signUp(page);
   await page.getByRole('link', { name: 'Upravit plán' }).click();
@@ -782,9 +836,14 @@ test('own exercise: add it, link a machine, use it in the plan; it cannot be del
   await card.getByRole('button', { name: /^Stroj:/ }).click();
   const sheet = page.getByRole('dialog');
   const machines = sheet.getByRole('list', { name: 'Stroje' }).getByRole('listitem');
+  // Only the exercise's own machines at first: "no machine" and the linked one.
+  await expect(machines).toHaveCount(2);
   await expect(machines.nth(1)).toContainText(machine);
   await expect(machines.nth(1)).toContainText('k tomuto cviku');
+  // The rest of the list is one tap away, favourites first; a search looks through all of it anyway.
+  await sheet.getByRole('button', { name: /^Zobrazit všechny stroje/ }).click();
   await expect(machines.nth(2)).toContainText(other);
+  await expect(sheet.getByRole('button', { name: /^Zobrazit všechny stroje/ })).toHaveCount(0);
   // Logged without a machine, as workouts were before machines got filled in.
   await sheet.getByRole('button', { name: /^Bez stroje/ }).click();
   await expect(card.getByRole('button', { name: 'Stroj: neuvedeno' })).toBeVisible();

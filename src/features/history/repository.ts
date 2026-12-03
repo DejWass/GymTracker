@@ -96,5 +96,7 @@ export async function fetchExport(userId: string): Promise<Record<string, unknow
     .select('id, name, workout_plan_days ( label, position, workout_plan_exercises ( * ) )')
     .eq('user_id', userId);
   if (plans.error) throw plans.error;
-  return { exported_at: new Date().toISOString(), profile: profile.data, plans: plans.data, sessions };
+  const settings = await supabase.from('member_settings').select('bodyweight_kg, updated_at').eq('user_id', userId).maybeSingle();
+  if (settings.error) throw settings.error;
+  return { exported_at: new Date().toISOString(), profile: profile.data, settings: settings.data, plans: plans.data, sessions };
 }

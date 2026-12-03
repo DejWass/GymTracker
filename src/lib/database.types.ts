@@ -229,6 +229,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"member_settings": {
+                  Row: {
+                    "bodyweight_kg": number | null,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "bodyweight_kg"?: number | null,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "bodyweight_kg"?: number | null,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "member_settings_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: true
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"profiles": {
                   Row: {
                     "created_at": string,"display_name": string,"id": string,"share_progress": boolean
@@ -265,14 +285,14 @@ isOneToOne: false
                   ]
                 },"workout_plan_exercises": {
                   Row: {
-                    "day_id": string,"exercise_id": string,"id": string,"position": number,"reps_max": number,"reps_min": number,"rest_seconds": number,"rir_max": number,"rir_min": number,"sets": number,"superset_key": string | null,"user_id": string
+                    "day_id": string,"equipment_id": string | null,"exercise_id": string,"id": string,"position": number,"reps_max": number,"reps_min": number,"rest_seconds": number,"rir_max": number,"rir_min": number,"sets": number,"superset_key": string | null,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "day_id": string,"exercise_id": string,"id"?: string,"position": number,"reps_max": number,"reps_min": number,"rest_seconds": number,"rir_max": number,"rir_min": number,"sets": number,"superset_key"?: string | null,"user_id": string
+                    "day_id": string,"equipment_id"?: string | null,"exercise_id": string,"id"?: string,"position": number,"reps_max": number,"reps_min": number,"rest_seconds": number,"rir_max": number,"rir_min": number,"sets": number,"superset_key"?: string | null,"user_id": string
                   }
                   Update: {
-                    "day_id"?: string,"exercise_id"?: string,"id"?: string,"position"?: number,"reps_max"?: number,"reps_min"?: number,"rest_seconds"?: number,"rir_max"?: number,"rir_min"?: number,"sets"?: number,"superset_key"?: string | null,"user_id"?: string
+                    "day_id"?: string,"equipment_id"?: string | null,"exercise_id"?: string,"id"?: string,"position"?: number,"reps_max"?: number,"reps_min"?: number,"rest_seconds"?: number,"rir_max"?: number,"rir_min"?: number,"sets"?: number,"superset_key"?: string | null,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -281,6 +301,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "workout_plan_days"
       referencedColumns: ["id","user_id"]
+    },{
+      foreignKeyName: "workout_plan_exercises_equipment_id_fkey"
+      columns: ["equipment_id"]
+isOneToOne: false
+      referencedRelation: "equipment"
+      referencedColumns: ["id"]
     },{
       foreignKeyName: "workout_plan_exercises_exercise_id_fkey"
       columns: ["exercise_id"]

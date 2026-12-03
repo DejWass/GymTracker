@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addDay, addExercise, fromPlan, MAX_DAYS, moveDay, moveExercise, patchExercise, planProblem, removeDay, removeExercise, renameDay, toggleLink, toPayload,
+  addDay, addExercise, fromPlan, MAX_DAYS, moveDay, moveExercise, patchExercise, planProblem, removeDay, removeExercise, renameDay, setExerciseEquipment, toggleLink, toPayload,
 } from './plan-edit';
 import type { Plan, PlanExercise } from './types';
 
@@ -112,6 +112,18 @@ describe('plan editing', () => {
     days = patchExercise(days, day.key, 'hold', { repsMin: 0 });
     expect(hold().repsMin).toBe(5);
     expect(toPayload(days)[0]!.exercises.at(-1)).toMatchObject({ exercise_id: 'back_extension_hold', reps_min: 5, reps_max: 120 });
+  });
+
+  it('carries the machine chosen for an exercise into the payload', () => {
+    let days = edit();
+    const day = days[0]!;
+    const first = day.exercises[0]!;
+    expect(toPayload(days)[0]!.exercises[0]!.equipment_id).toBeNull();
+    days = setExerciseEquipment(days, day.key, first.key, { id: 'eq-1', name: 'Hack Squat' });
+    expect(days[0]!.exercises[0]!.equipment).toEqual({ id: 'eq-1', name: 'Hack Squat' });
+    expect(toPayload(days)[0]!.exercises.map((e) => e.equipment_id)).toEqual(['eq-1', ...day.exercises.slice(1).map(() => null)]);
+    days = setExerciseEquipment(days, day.key, first.key, null);
+    expect(toPayload(days)[0]!.exercises[0]!.equipment_id).toBeNull();
   });
 
   it('says why a plan cannot be saved', () => {

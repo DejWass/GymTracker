@@ -2,10 +2,11 @@ import { readCache, writeCache } from '../../lib/local-db';
 import { listEquipment } from '../equipment/repository';
 import type { Equipment } from '../equipment/types';
 import { getHistory } from '../history/repository';
+import { rememberedMemberSettings, startingBodyweight } from '../settings/member-settings';
 import type { HistorySession } from '../history/types';
 import type { PlanDay, WeightConvention } from '../plans/types';
 import { suggestionsFor } from '../progress/stats';
-import { createDraft, type StartAdjustment } from './draft';
+import { createDraft, type ChosenEquipment, type StartAdjustment } from './draft';
 import { FREE_LABEL } from './labels';
 import type { DraftStore } from './draft-store';
 import { pickPrevious, previousFromServer, type PreviousSession } from './previous';
@@ -44,11 +45,22 @@ export async function loadPrevious(
   return result;
 }
 
+/** Read from the phone only, so starting never waits for the server; the overview keeps it fresh. */
+async function bodyweightFor(userId: string): Promise<number | null> {
+  return startingBodyweight(await rememberedMemberSettings(userId), await readCache<number>(userId, BODYWEIGHT_KEY));
+}
+
 /**
  * Everything needed to start the given exercises. Each source falls back to what the phone remembers,
  * and a missing one only costs its part (no hint, no machine filled in): starting never fails on it.
  */
-export async function loadStartingPoint(userId: string, repository: SessionRepository, exercises: readonly Performed[]): Promise<StartingPoint> {
+export async function loadStartingPoint(
+  userId: string,
+  repository: SessionRepository,
+  exercises: readonly Performed[],
+  /** Keyed by exercise id: the machine set in the plan, which wins over everything else. */
+  planned: ReadonlyMap<string, ChosenEquipment> = new Map(),
+): Promise<StartingPoint> {
   const [previous, sessions, machines] = await Promise.all([
     loadPrevious(userId, repository, exercises),
     getHistory(userId).then(
@@ -63,7 +75,7 @@ export async function loadStartingPoint(userId: string, repository: SessionRepos
       return [] as Equipment[];
     }),
   ]);
-  return withDefaultEquipment({ machines, sessions, exercises, previous, suggestions: suggestionsFor(sessions, exercises) });
+  return withDefaultEquipment({ machines, sessions, exercises, previous, suggestions: suggestionsFor(sessions, exercises), planned });
 }
 
 export async function startWorkout(deps: {
@@ -80,11 +92,17 @@ export async function startWorkout(deps: {
       ? { exerciseId: adjustment.exercise.id, weightConvention: adjustment.exercise.weightConvention }
       : { exerciseId: e.exerciseId, weightConvention: e.weightConvention };
   });
-  const { previous, suggestions, defaultEquipment: machines } = await loadStartingPoint(deps.userId, deps.repository, performed);
+  // A replacement is not the exercise the plan chose the machine for.
+  const planned = new Map<string, ChosenEquipment>();
+  for (const e of deps.day.exercises) {
+    if (e.equipment && deps.adjustments?.get(e.id)?.kind !== 'replace') planned.set(e.exerciseId, e.equipment);
+  }
+  const { previous, suggestions, defaultEquipment: machines, plannedEquipment } = await loadStartingPoint(deps.userId, deps.repository, performed, planned);
   const draft = createDraft({
     suggestions,
     defaultEquipment: machines,
-    bodyweightKg: await readCache<number>(deps.userId, BODYWEIGHT_KEY),
+    plannedEquipment,
+    bodyweightKg: await bodyweightFor(deps.userId),
     id: crypto.randomUUID(),
     userId: deps.userId,
     day: deps.day,
@@ -106,7 +124,7 @@ export async function startFreeWorkout(deps: { userId: string; store: DraftStore
     userId: deps.userId,
     day: { id: 'free', label: FREE_LABEL, position: 0, exercises: [] },
     previous: new Map(),
-    bodyweightKg: await readCache<number>(deps.userId, BODYWEIGHT_KEY),
+    bodyweightKg: await bodyweightFor(deps.userId),
     startedAt: new Date().toISOString(),
     newId: () => crypto.randomUUID(),
   });

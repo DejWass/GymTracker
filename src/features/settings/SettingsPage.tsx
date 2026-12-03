@@ -9,7 +9,9 @@ import { Button, ErrorNote, Field } from '../../ui/controls';
 import { Screen } from '../../ui/Screen';
 import { useUserId } from '../auth/auth-context';
 import { authErrorMessage } from '../auth/errors';
+import { formatNumber, parseDecimal } from '../../lib/numbers';
 import { getProfile, updateProfile } from '../groups/repository';
+import { BODYWEIGHT_MAX, BODYWEIGHT_MIN, getMemberSettings, saveBodyweight, toBodyweight } from './member-settings';
 import { useOutbox } from '../sync/sync';
 import { draftStore } from '../workout/draft-store';
 
@@ -23,6 +25,9 @@ export function SettingsPage() {
 
   const [name, setName] = useState<string | null>(null);
   const [nameState, setNameState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const settings = useAsync(userId, () => getMemberSettings(userId));
+  const [weight, setWeight] = useState<string | null>(null);
+  const [weightState, setWeightState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -58,6 +63,25 @@ export function SettingsPage() {
     } catch (cause) {
       console.error(cause);
       setNameState('error');
+    }
+  }
+
+  const savedWeight = settings.status === 'ready' ? settings.data.bodyweightKg : null;
+  const currentWeight = weight ?? (savedWeight === null ? '' : formatNumber(savedWeight));
+  // Empty clears it; anything else has to be a weight a person can have.
+  const parsedWeight = currentWeight.trim() === '' ? null : toBodyweight(parseDecimal(currentWeight, BODYWEIGHT_MAX));
+  const weightInvalid = currentWeight.trim() !== '' && parsedWeight === null;
+
+  async function saveWeight(event: FormEvent) {
+    event.preventDefault();
+    if (weightInvalid) return;
+    setWeightState('saving');
+    try {
+      await saveBodyweight(userId, parsedWeight);
+      setWeightState('saved');
+    } catch (cause) {
+      console.error(cause);
+      setWeightState('error');
     }
   }
 
@@ -117,6 +141,35 @@ export function SettingsPage() {
             disabled={profile.status !== 'ready' || nameState === 'saving' || currentName.trim().length === 0 || name === null}
           >
             {nameState === 'saved' ? 'Uloženo' : 'Uložit jméno'}
+          </Button>
+        </form>
+
+        <form onSubmit={saveWeight} className="space-y-2 rounded-xl border border-zinc-800 bg-zinc-900 p-3">
+          <Field
+            id="bodyweight"
+            label="Tělesná váha v kg"
+            hint="Předvyplní se do každého tréninku, kde ji jde pro ten den přepsat. Slouží k odhadu síly u shybů. Vidíš ji jen ty."
+            inputMode="decimal"
+            autoComplete="off"
+            maxLength={6}
+            aria-invalid={weightInvalid}
+            disabled={settings.status !== 'ready'}
+            value={currentWeight}
+            onChange={(e) => {
+              setWeight(e.target.value);
+              setWeightState('idle');
+            }}
+          />
+          {settings.status === 'error' && <ErrorNote>Váhu se nepodařilo načíst. Potřebuje připojení.</ErrorNote>}
+          {weightInvalid && <ErrorNote>{`Zadej váhu mezi ${BODYWEIGHT_MIN} a ${BODYWEIGHT_MAX} kg, nebo pole nech prázdné.`}</ErrorNote>}
+          {weightState === 'error' && <ErrorNote>Váhu se nepodařilo uložit. Potřebuje připojení.</ErrorNote>}
+          <Button
+            type="submit"
+            variant="ghost"
+            className="ml-auto block w-auto! min-h-11!"
+            disabled={settings.status !== 'ready' || weightState === 'saving' || weightInvalid || weight === null}
+          >
+            {weightState === 'saved' ? 'Uloženo' : 'Uložit váhu'}
           </Button>
         </form>
 

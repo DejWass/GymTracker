@@ -13,6 +13,7 @@ import { completedSetCount, remainingSetCount } from '../workout/draft';
 import { SyncStatus } from '../sync/SyncStatus';
 import { useOutbox } from '../sync/sync';
 import { listEquipment } from '../equipment/repository';
+import { getMemberSettings } from '../settings/member-settings';
 import { getHistory } from '../history/repository';
 import { lastSetsByExercise } from '../progress/stats';
 import { formatPreviousSets } from '../workout/format';
@@ -80,6 +81,8 @@ export function DashboardPage() {
   const data = useAsync(userId, async () => {
     // Kept in the phone so a workout started without a connection can still fill in the machines.
     void listEquipment(userId).catch(() => undefined);
+    // Same for the bodyweight kept with the account.
+    void getMemberSettings(userId).catch(() => undefined);
     const [plans, last, history] = await Promise.all([
       planRepository.getPlans(userId),
       planRepository.getLastCompletedSession(userId),

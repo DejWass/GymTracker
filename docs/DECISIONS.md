@@ -350,6 +350,30 @@ Beze změny dat a pravidel, jen jak se to ovládá.
   s `docs/import/stroje.csv`: 32 strojů, 62 vazeb; bez stroje je jen `skull_crusher`). Sloupec `stroje`
   je jen ke čtení, import ho ignoruje; změny vazeb se zapracují zvlášť.
 
+## Stroj v plánu, výběr stroje a tělesná váha (2026-12-03 večer)
+
+- **Stroj jde nastavit v plánu** u cviku (editor plánu → cvik → Stroj). Nahrazuje ranní rozhodnutí
+  „stačí odvození". Pořadí při startu tréninku je teď: (1) stroj z plánu, (2) stroj z minulého
+  tréninku cviku, (3) jediný navázaný stroj, (4) jediný oblíbený mezi navázanými, (5) nic.
+- **Stroj z plánu platí vždy**, i když se minule cvičilo jinde. Při tréninku ho jde pro ten den
+  přepnout; příště se zase nabídne ten z plánu. Čísla zůstávají per stroj: na stroji z plánu se ukáže
+  jeho vlastní historie, do té doby hodnoty zapsané bez stroje, nikdy hodnoty z jiného stroje.
+- Platí i pro cvik přidaný během tréninku, pokud je v plánu se strojem. Neplatí pro náhradu cviku.
+  Kopie plánu si stroje nese; smazáním stroje se u cviku v plánu výběr jen vyprázdní.
+- **Výběr stroje ukazuje jen stroje navázané na cvik** a tlačítko „Zobrazit všechny stroje". Hledání
+  prohledává celý seznam vždy. U cviku bez navázaného stroje se ukáže rovnou celý seznam. Důvod: s mnoha
+  oblíbenými se pod strojem cviku nabízely stroje na úplně jiné partie.
+- **Tělesná váha je v Nastavení** a předvyplní se do každého tréninku; v tréninku ji jde přepsat jen pro
+  ten den. Když v Nastavení není, použije se jako dosud ta naposledy zapsaná v telefonu. Rozsah 20–400 kg,
+  jedno desetinné místo.
+- **Váha je soukromá:** je v nové tabulce `member_settings` (jen vlastní řádek, RLS), ne v `profiles`,
+  které čtou členové společné skupiny. Je v exportu dat a maže se s účtem.
+- **Offline:** váha se pamatuje v telefonu (obnovuje se při načtení Přehledu), start tréninku na server
+  nečeká. Uložení v Nastavení potřebuje připojení.
+- Migrace `20261203220000_plan_machine_bodyweight.sql`: sloupec `workout_plan_exercises.equipment_id`,
+  úprava `save_plan` a `create_plan` (stejné signatury), tabulka `member_settings` s vlastními právy.
+  Starší verze appky stroj neposílá, takže uložením plánu z ní by se výběr strojů vymazal.
+
 ## Otevřené
 
 - Sdílení je jeden přepínač na profil, platí pro všechny skupiny uživatele.

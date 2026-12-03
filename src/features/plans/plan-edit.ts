@@ -18,6 +18,8 @@ export interface EditExercise {
   restSeconds: number;
   /** Superset with the exercise below: sets alternate and the rest comes after the second one. */
   linkNext: boolean;
+  /** Machine the exercise starts on; null leaves it to what the app works out. */
+  equipment: { id: string; name: string } | null;
 }
 
 export interface EditDay {
@@ -38,6 +40,7 @@ export interface PlanPayloadDay {
     rir_max: number;
     rest_seconds: number;
     superset_key: string | null;
+    equipment_id: string | null;
   }>;
 }
 
@@ -66,6 +69,7 @@ export function fromPlan(plan: Plan | null, newKey: NewKey): EditDay[] {
       rirMax: e.rirMax,
       restSeconds: e.restSeconds,
       linkNext: e.supersetKey !== null && day.exercises[index + 1]?.supersetKey === e.supersetKey,
+      equipment: e.equipment ?? null,
     })),
   }));
 }
@@ -89,6 +93,7 @@ export function toPayload(days: readonly EditDay[]): PlanPayloadDay[] {
           rir_max: e.rirMax,
           rest_seconds: linkedToNext ? 0 : e.restSeconds,
           superset_key: linkedToNext || linkedToPrevious ? `superset-${run}` : null,
+          equipment_id: e.equipment?.id ?? null,
         };
       }),
     };
@@ -166,6 +171,7 @@ export function addExercise(
               rirMax: 2,
               restSeconds: DEFAULT_REST,
               linkNext: false,
+              equipment: null,
             },
           ],
         },
@@ -177,6 +183,10 @@ export const removeExercise = (days: readonly EditDay[], dayKey: string, exercis
 
 export const moveExercise = (days: readonly EditDay[], dayKey: string, exerciseKey: string, direction: -1 | 1): EditDay[] =>
   mapDay(days, dayKey, (d) => ({ ...d, exercises: swap(d.exercises, d.exercises.findIndex((e) => e.key === exerciseKey), direction) }));
+
+/** The machine the exercise starts on; null goes back to what the app works out by itself. */
+export const setExerciseEquipment = (days: readonly EditDay[], dayKey: string, exerciseKey: string, equipment: { id: string; name: string } | null): EditDay[] =>
+  mapDay(days, dayKey, (d) => ({ ...d, exercises: d.exercises.map((e) => (e.key === exerciseKey ? { ...e, equipment } : e)) }));
 
 type Numbers = Pick<EditExercise, 'sets' | 'repsMin' | 'repsMax' | 'rirMin' | 'rirMax' | 'restSeconds'>;
 

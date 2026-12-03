@@ -66,6 +66,8 @@ export function createDraft(input: {
   suggestions?: ReadonlyMap<string, Suggestion>;
   /** Keyed like `previous`: the machine to start on when last time gives none. */
   defaultEquipment?: ReadonlyMap<string, ChosenEquipment>;
+  /** Keyed like `previous`: the machine set in the plan, used whatever last time says. */
+  plannedEquipment?: ReadonlyMap<string, ChosenEquipment>;
   bodyweightKg?: number | null;
   startedAt: string;
   newId: NewId;
@@ -86,6 +88,7 @@ export function createDraft(input: {
       const trackingType = performed.trackingType ?? 'reps';
       const range = trackingType === (e.trackingType ?? 'reps') ? { repsMin: e.repsMin, repsMax: e.repsMax } : defaultRange(trackingType);
       const previous = input.previous.get(performed.id) ?? [];
+      const planned = input.plannedEquipment?.get(performed.id);
       return {
         key: input.newId(),
         exerciseId: performed.id,
@@ -104,7 +107,7 @@ export function createDraft(input: {
         skipped: adjustment?.kind === 'skip',
         assisted: canBeAssisted(performed) && isAssisted(previous),
         substitutedFrom: performed.id === e.exerciseId ? null : e.exerciseId,
-        ...startingEquipment(previous, input.defaultEquipment?.get(performed.id)),
+        ...(planned ? { equipment: planned.name, equipmentId: planned.id } : startingEquipment(previous, input.defaultEquipment?.get(performed.id))),
         previous,
         suggestion: input.suggestions?.get(performed.id) ?? null,
         sets: Array.from({ length: e.sets }, () => emptySet(input.newId())),

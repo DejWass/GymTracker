@@ -7,13 +7,14 @@ import { Button, ErrorNote } from '../../ui/controls';
 import { Screen } from '../../ui/Screen';
 import { Stepper } from '../../ui/Stepper';
 import { useUserId } from '../auth/auth-context';
+import { EquipmentList } from '../equipment/EquipmentList';
 import { CatalogPicker } from '../exercises/CatalogPicker';
 import { sessionRepository } from '../workout/session-repository';
 import type { CatalogExercise } from '../workout/types';
 import { muscleLabel, restLabel } from './format';
 import {
   addDay, addExercise, fromPlan, MAX_DAYS, MAX_EXERCISES, moveDay, moveExercise, patchExercise, planProblem, removeDay, removeExercise, renameDay,
-  REST_CHOICES, toggleLink, toPayload, type EditDay, type EditExercise,
+  REST_CHOICES, setExerciseEquipment, toggleLink, toPayload, type EditDay, type EditExercise,
 } from './plan-edit';
 import { resetPlan, savePlan } from './plan-writer';
 import { planRepository } from './repository';
@@ -200,6 +201,7 @@ function Editor({ plan, back, initial, catalog: loadedCatalog }: EditorProps) {
                     onPatch={(patch) => setDays((current) => patchExercise(current, day.key, exercise.key, patch))}
                     onMove={(direction) => setDays((current) => moveExercise(current, day.key, exercise.key, direction))}
                     onLink={() => setDays((current) => toggleLink(current, day.key, exercise.key))}
+                    onEquipment={(equipment) => setDays((current) => setExerciseEquipment(current, day.key, exercise.key, equipment))}
                     onRemove={() => setDays((current) => removeExercise(current, day.key, exercise.key))}
                   />
                 </li>
@@ -327,10 +329,12 @@ interface RowProps {
   onPatch: (patch: Partial<EditExercise>) => void;
   onMove: (direction: -1 | 1) => void;
   onLink: () => void;
+  onEquipment: (equipment: { id: string; name: string } | null) => void;
   onRemove: () => void;
 }
 
-function ExerciseRow({ exercise, open, first, last, linkedToPrevious, onToggle, onPatch, onMove, onLink, onRemove }: RowProps) {
+function ExerciseRow({ exercise, open, first, last, linkedToPrevious, onToggle, onPatch, onMove, onLink, onEquipment, onRemove }: RowProps) {
+  const [pickingEquipment, setPickingEquipment] = useState(false);
   const linked = exercise.linkNext && !last;
   const timed = exercise.trackingType === 'duration';
   const summary = timed
@@ -352,6 +356,7 @@ function ExerciseRow({ exercise, open, first, last, linkedToPrevious, onToggle, 
           <span className="block truncate font-medium">{exercise.name}</span>
           <span className="block truncate text-xs text-zinc-400 tabular-nums">
             {summary} · {linked ? 'superset s dalším' : restLabel(exercise.restSeconds)}
+            {exercise.equipment && ` · ${exercise.equipment.name}`}
           </span>
         </span>
         <ChevronDown aria-hidden className={`size-5 shrink-0 text-zinc-400 ${open ? 'rotate-180' : ''}`} />
@@ -392,6 +397,42 @@ function ExerciseRow({ exercise, open, first, last, linkedToPrevious, onToggle, 
               </>
             )}
           </div>
+          <div>
+            <button
+              type="button"
+              aria-label={`Stroj: ${exercise.equipment?.name ?? 'podle minula'}`}
+              onClick={() => setPickingEquipment(true)}
+              className="flex min-h-11 w-full items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-950 px-3 text-left active:bg-zinc-800"
+            >
+              <span className="shrink-0 text-xs text-zinc-400">Stroj</span>
+              <span className={`min-w-0 flex-1 truncate ${exercise.equipment ? '' : 'text-zinc-400'}`}>{exercise.equipment?.name ?? 'Podle minula'}</span>
+              <ChevronDown aria-hidden className="size-4 shrink-0 text-zinc-400" />
+            </button>
+            <p className="pt-1 text-xs text-zinc-400">
+              {exercise.equipment
+                ? 'Trénink na něm vždy začne. Při tréninku ho jde pro ten den přepnout.'
+                : 'Bez výběru začne trénink na stroji z minula, jinak na stroji navázaném na cvik.'}
+            </p>
+          </div>
+          {pickingEquipment && (
+            <Sheet tall label={`Stroj pro ${exercise.name}`} onClose={() => setPickingEquipment(false)}>
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="font-semibold">Stroj pro {exercise.name}</h3>
+                <button type="button" className={textButton} onClick={() => setPickingEquipment(false)}>
+                  Zavřít
+                </button>
+              </div>
+              <EquipmentList
+                exerciseId={exercise.exerciseId}
+                selectedId={exercise.equipment?.id ?? null}
+                noneLabel="Podle minula"
+                onSelect={(chosen) => {
+                  onEquipment(chosen);
+                  setPickingEquipment(false);
+                }}
+              />
+            </Sheet>
+          )}
           <div className="flex flex-wrap items-center gap-1">
             <button type="button" className={iconButton} disabled={first} aria-label={`Posunout ${exercise.name} nahoru`} onClick={() => onMove(-1)}>
               <ArrowUp aria-hidden className="size-5" />

@@ -25,13 +25,15 @@ interface Props {
   manage?: boolean;
   /** Picking for this exercise: machines linked to it are offered first, and a machine added here gets linked. */
   exerciseId?: string;
+  /** What choosing nothing is called here; "no machine" during a workout. */
+  noneLabel?: string;
 }
 
 /**
  * The shared machine list: search, favourites on top, add what is missing.
  * Used both as the picker during a workout and as the management screen.
  */
-export function EquipmentList({ selectedId, onSelect, manage = false, exerciseId }: Props) {
+export function EquipmentList({ selectedId, onSelect, manage = false, exerciseId, noneLabel = 'Bez stroje' }: Props) {
   const userId = useUserId();
   const list = useAsync(userId, () => listEquipment(userId));
   const [query, setQuery] = useState('');
@@ -41,6 +43,8 @@ export function EquipmentList({ selectedId, onSelect, manage = false, exerciseId
   const [deleting, setDeleting] = useState<Equipment | null>(null);
   // Shown at once; the server's answer replaces it after the reload.
   const [starred, setStarred] = useState<Record<string, boolean>>({});
+  // Picking for an exercise starts with its own machines only; the rest of the gym is one tap or a search away.
+  const [showAll, setShowAll] = useState(false);
 
   async function run(action: () => Promise<void>, failure: string) {
     setBusy(true);
@@ -100,8 +104,11 @@ export function EquipmentList({ selectedId, onSelect, manage = false, exerciseId
 
   const all = list.data.map((m) => ({ ...m, favorite: starred[m.id] ?? m.favorite }));
   const forExercise = exerciseId ? orderForExercise(all, exerciseId, query) : null;
-  const shown = forExercise ? [...forExercise.linked, ...forExercise.other] : orderEquipment(all, query);
   const linkedIds = new Set(forExercise?.linked.map((m) => m.id));
+  const narrowed = forExercise !== null && forExercise.linked.length > 0 && query.trim() === '' && !showAll;
+  // The machine chosen now stays in sight even when it is not one of the exercise's own.
+  const hidden = narrowed ? forExercise.other.filter((m) => m.id !== selectedId) : [];
+  const shown = forExercise ? [...forExercise.linked, ...forExercise.other.filter((m) => !hidden.includes(m))] : orderEquipment(all, query);
   const canAdd = query.trim() !== '' && !hasName(all, query);
 
   return (
@@ -150,7 +157,7 @@ export function EquipmentList({ selectedId, onSelect, manage = false, exerciseId
               onClick={() => onSelect(null)}
               className="flex min-h-12 w-full items-center gap-2 rounded-lg px-1 text-left text-zinc-300 active:bg-zinc-800"
             >
-              <span className="flex-1">Bez stroje</span>
+              <span className="flex-1">{noneLabel}</span>
               {selectedId === null && <Check aria-hidden className="size-5 text-emerald-400" strokeWidth={3} />}
             </button>
           </li>
@@ -223,6 +230,16 @@ export function EquipmentList({ selectedId, onSelect, manage = false, exerciseId
           </li>
         ))}
       </ul>
+
+      {hidden.length > 0 && (
+        <button
+          type="button"
+          onClick={() => setShowAll(true)}
+          className="flex min-h-12 w-full items-center justify-center rounded-xl border border-dashed border-zinc-700 text-sm font-semibold text-zinc-200 active:bg-zinc-800"
+        >
+          Zobrazit všechny stroje ({all.length})
+        </button>
+      )}
 
       {deleting && (
         <ConfirmDialog label="Smazat stroj" onCancel={() => setDeleting(null)}>

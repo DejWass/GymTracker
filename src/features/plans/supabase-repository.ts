@@ -16,7 +16,8 @@ export function createSupabasePlanRepository(client: SupabaseClient<Database>): 
              id, label, position,
              workout_plan_exercises (
                id, position, sets, reps_min, reps_max, rir_min, rir_max, rest_seconds, superset_key,
-               exercises ( id, name, primary_muscle, weight_convention, tracking_type )
+               exercises ( id, name, primary_muscle, weight_convention, tracking_type ),
+               equipment ( id, name )
              )
            )`,
         )
@@ -51,6 +52,7 @@ export function createSupabasePlanRepository(client: SupabaseClient<Database>): 
               rirMax: row.rir_max,
               restSeconds: row.rest_seconds,
               supersetKey: row.superset_key,
+              equipment: row.equipment ? { id: row.equipment.id, name: row.equipment.name } : null,
             })),
           })),
         })),

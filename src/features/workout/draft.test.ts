@@ -283,6 +283,16 @@ describe('RIR unknown and equipment', () => {
     expect(toSessionPayload(unassigned, null, 'm').sets[0]).toMatchObject({ equipment: 'Smith', equipment_id: 'eq-smith' });
   });
 
+  it('the machine set in the plan is used whatever last time says', () => {
+    const planned = new Map([['hack_squat', smith]]);
+    const draft = createDraft({
+      id: 's', userId: 'u', day: single, startedAt: '2026-12-01T10:00:00.000Z', newId: () => crypto.randomUUID(), plannedEquipment: planned,
+      previous: new Map([['hack_squat', [{ weightKg: 100, reps: 10, rir: 2, equipment: 'Hammer Strength', equipmentId: 'eq-hammer' }]]]),
+    });
+    expect(draft.exercises[0]).toMatchObject({ equipment: 'Smith', equipmentId: 'eq-smith' });
+    expect(toSessionPayload(draft, null, 'm').sets[0]).toMatchObject({ equipment: 'Smith', equipment_id: 'eq-smith' });
+  });
+
   it('a replacement exercise follows the same rule', () => {
     const draft = start();
     const key = draft.exercises[0]!.key;

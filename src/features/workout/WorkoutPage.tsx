@@ -166,10 +166,15 @@ function Workout({ initial }: { initial: DraftSession }) {
    */
   async function add(exercise: CatalogExercise) {
     setAdding(false);
-    const [start, plan] = await Promise.all([
-      loadStartingPoint(draft.userId, sessionRepository, [{ exerciseId: exercise.id, weightConvention: exercise.weightConvention }]),
-      planRepository.getPlan(draft.userId).catch(() => null),
-    ]);
+    const plan = await planRepository.getPlan(draft.userId).catch(() => null);
+    // The machine the plan sets for this exercise applies here too.
+    const fromPlan = plan?.days.flatMap((d) => d.exercises).find((e) => e.exerciseId === exercise.id && e.equipment)?.equipment ?? null;
+    const start = await loadStartingPoint(
+      draft.userId,
+      sessionRepository,
+      [{ exerciseId: exercise.id, weightConvention: exercise.weightConvention }],
+      new Map(fromPlan ? [[exercise.id, fromPlan]] : []),
+    );
     const key = crypto.randomUUID();
     change((d) =>
       addExercise(d, {
@@ -178,7 +183,7 @@ function Workout({ initial }: { initial: DraftSession }) {
         target: targetFor(plan?.days ?? [], exercise),
         previous: start.previous.get(exercise.id) ?? [],
         suggestion: start.suggestions.get(exercise.id) ?? null,
-        defaultEquipment: start.defaultEquipment.get(exercise.id),
+        defaultEquipment: fromPlan ?? start.defaultEquipment.get(exercise.id),
         newId: () => crypto.randomUUID(),
       }),
     );

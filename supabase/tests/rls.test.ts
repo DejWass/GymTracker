@@ -424,6 +424,56 @@ describe('several plans', () => {
   });
 });
 
+describe('plan machine and member settings', () => {
+  const exercise = (id: string, equipment_id: string | null) => ({ exercise_id: id, sets: 3, reps_min: 8, reps_max: 12, rir_min: 1, rir_max: 2, rest_seconds: 120, superset_key: null, equipment_id });
+  const machinesOf = async (user: TestUser) => {
+    const { data, error } = await user.client.from('workout_plans').select('name, workout_plan_days(workout_plan_exercises(exercise_id, equipment_id))').order('created_at');
+    expect(error).toBeNull();
+    return data!.map((p) => [p.name, ...p.workout_plan_days.flatMap((d) => d.workout_plan_exercises.map((e) => `${e.exercise_id}:${e.equipment_id ?? '-'}`)).sort()]);
+  };
+
+  it('a plan keeps the machine chosen for an exercise; a copy carries it, a deleted machine clears it', async () => {
+    const lada = await createUser('Lada');
+    const machine = (await lada.client.from('equipment').insert({ name: `Smith ${randomUUID().slice(0, 8)}`, created_by: lada.id }).select('id').single()).data!.id as string;
+    const days = [{ label: 'A', exercises: [exercise('back_squat', machine), exercise('rdl', null), exercise('deadlift', randomUUID())] }];
+    expect((await lada.client.rpc('save_plan', { p_days: days })).error).toBeNull();
+    // A machine that does not exist is dropped, the rest of the plan is saved.
+    const [[name, ...saved]] = (await machinesOf(lada)) as [string[]];
+    expect(saved).toEqual([`back_squat:${machine}`, 'deadlift:-', 'rdl:-']);
+
+    expect((await lada.client.rpc('create_plan', { p_name: 'Kopie', p_source: 'copy' })).error).toBeNull();
+    expect(await machinesOf(lada)).toEqual([[name, ...saved], ['Kopie', ...saved]]);
+
+    // The previous version of the app sends no machine: saving then clears it.
+    expect((await lada.client.rpc('delete_plan', { p_plan_id: (await lada.client.from('workout_plans').select('id').eq('name', 'Kopie').single()).data!.id })).error).toBeNull();
+    expect((await lada.client.from('equipment').delete().eq('id', machine).select()).data).toHaveLength(1);
+    expect((await machinesOf(lada))[0]!.slice(1)).toEqual(['back_squat:-', 'deadlift:-', 'rdl:-']);
+    expect((await lada.client.rpc('save_plan', { p_days: [{ label: 'A', exercises: [exercise('rdl', 'not-a-uuid')] }] })).error).not.toBeNull();
+  });
+
+  it('bodyweight is kept privately: only its owner reads or writes it', async () => {
+    const mila = await createUser('Mila');
+    const nora = await createUser('Nora');
+    expect((await mila.client.from('member_settings').select('bodyweight_kg').eq('user_id', mila.id).maybeSingle()).data).toBeNull();
+    expect((await mila.client.from('member_settings').upsert({ user_id: mila.id, bodyweight_kg: 82.5 }, { onConflict: 'user_id' })).error).toBeNull();
+    expect((await mila.client.from('member_settings').upsert({ user_id: mila.id, bodyweight_kg: 83 }, { onConflict: 'user_id' })).error).toBeNull();
+    expect((await mila.client.from('member_settings').select('bodyweight_kg').eq('user_id', mila.id).single()).data).toEqual({ bodyweight_kg: 83 });
+
+    // Out of range, somebody else's row, and no row at all for an outsider or a visitor.
+    expect((await mila.client.from('member_settings').update({ bodyweight_kg: 5 }).eq('user_id', mila.id)).error).not.toBeNull();
+    expect((await nora.client.from('member_settings').insert({ user_id: mila.id, bodyweight_kg: 60 })).error).not.toBeNull();
+    expect((await nora.client.from('member_settings').update({ bodyweight_kg: 60 }).eq('user_id', mila.id).select()).data).toEqual([]);
+    expect((await nora.client.from('member_settings').delete().eq('user_id', mila.id).select()).data).toEqual([]);
+    expect((await nora.client.from('member_settings').select('*')).data).toEqual([]);
+    expect((await anonClient().from('member_settings').select('*')).data ?? []).toEqual([]);
+    expect((await mila.client.from('member_settings').select('bodyweight_kg').eq('user_id', mila.id).single()).data).toEqual({ bodyweight_kg: 83 });
+
+    // Goes with the account.
+    expect((await mila.client.rpc('delete_my_account')).error).toBeNull();
+    await withDb(async (db) => expect((await db.query('select 1 from public.member_settings where user_id = $1', [mila.id])).rowCount).toBe(0));
+  });
+});
+
 describe('session save', () => {
   it('rejects direct table writes', async () => {
     const p = sessionPayload();
