@@ -318,7 +318,10 @@ describe('RIR unknown and equipment', () => {
     expect(setEquipment(draft, squat.key, hammer)).toBe(draft);
 
     const switched = setEquipment(draft, squat.key, smith);
-    expect(switched.exercises[0]).toMatchObject({ equipment: 'Smith', equipmentId: 'eq-smith', previous: [], suggestion: null });
+    expect(switched.exercises[0]).toMatchObject({ equipment: 'Smith', equipmentId: 'eq-smith', previous: [], suggestion: null, switchedFromHistory: true });
+    // Nothing was left behind when the exercise had no numbers at all.
+    const fresh = start();
+    expect(setEquipment(fresh, fresh.exercises[0]!.key, smith).exercises[0]).toMatchObject({ equipmentId: 'eq-smith', switchedFromHistory: false });
     expect(previousFor(switched.exercises[0]!, squat.sets[1]!.id)).toBeNull();
     // What was already typed stays.
     expect(switched.exercises[0]!.sets[0]).toMatchObject({ weightKg: 60, reps: 12 });

@@ -369,6 +369,8 @@ export function setEquipment(draft: DraftSession, exerciseKey: string, equipment
       equipmentId,
       previous: sameMachine ? e.previous : [],
       suggestion: sameMachine ? e.suggestion : null,
+      // Remembered so the card can say why nothing is offered; a brand new exercise has nothing to explain.
+      switchedFromHistory: e.switchedFromHistory === true || (!sameMachine && e.previous.length > 0),
     };
   });
 }
@@ -414,6 +416,7 @@ export function substituteExercise(
       ...startingEquipment(previous, defaultEquipment),
       previous,
       suggestion: null,
+      switchedFromHistory: false,
       closed: false,
       sets: e.sets.map((s) => ({ ...emptySet(s.id, s.warmup), dropSet: s.dropSet })),
     };

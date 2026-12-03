@@ -281,6 +281,8 @@ Beze změny dat a pravidel, jen jak se to ovládá.
   z 62 cviků s vazbou právě jeden stroj; stroj v plánu má smysl řešit, až jich bude u cviků víc.
 - **Stroj přidaný ve výběru u cviku se na cvik naváže**, takže cvik pak má dva stroje a výchozí přestane
   být jednoznačný. V praxi rozhodne krok 1 (stroj z minula), jinak oblíbený.
+- **Věta „Na tomhle stroji poprvé" se ukazuje jen po přepnutí** ze stroje (nebo z „bez stroje"), na
+  kterém cvik hodnoty měl. U cviku bez jakékoli historie s předvyplněným strojem se neukazuje.
 - **Offline:** seznam strojů s vazbami a oblíbenými se ukládá do telefonu při každém načtení Přehledu
   a při startu tréninku. Bez připojení se použije uložený; když v telefonu ještě není, trénink se
   založí bez předvyplněných strojů.

@@ -349,7 +349,7 @@ export function ExerciseCard({
               <span className={`min-w-0 flex-1 truncate ${equipment ? '' : 'text-zinc-400'}`}>{equipment ?? 'Neuvedeno'}</span>
               <ChevronDown aria-hidden className="size-4 shrink-0 text-zinc-400" />
             </button>
-            {exercise.equipmentId && !previousLine && (
+            {exercise.equipmentId && !previousLine && exercise.switchedFromHistory === true && (
               <p className="text-xs text-zinc-400" data-testid="first-time">
                 Na tomhle stroji poprvé: minulé hodnoty z jiného stroje se nepočítají.
               </p>

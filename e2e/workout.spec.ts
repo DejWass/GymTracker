@@ -680,6 +680,8 @@ test('own exercise: add it, link a machine, use it in the plan; it cannot be del
   await page.getByRole('button', { name: 'Začít trénink D' }).click();
   const card = page.getByRole('region', { name });
   await expect(card.getByRole('button', { name: `Stroj: ${machine}` })).toBeVisible();
+  // Nothing was logged anywhere yet, so there is no other machine to explain away.
+  await expect(card.getByTestId('first-time')).toHaveCount(0);
   // In the picker the machine linked to the exercise is offered first, even before a favourite.
   await card.getByRole('button', { name: /^Stroj:/ }).click();
   const sheet = page.getByRole('dialog');

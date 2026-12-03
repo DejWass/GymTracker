@@ -57,6 +57,8 @@ export interface DraftExercise {
   /** Machine used today; starts as the one from last time, else the one linked to the exercise. Previous values and the hint belong to it. */
   equipment?: string | null;
   equipmentId?: string | null;
+  /** The lifter switched away from a machine (or from none) that had numbers for this exercise. */
+  switchedFromHistory?: boolean;
   /** Ended by the lifter: the card is folded and open sets were dropped. */
   closed?: boolean;
   previous: PreviousSet[];
