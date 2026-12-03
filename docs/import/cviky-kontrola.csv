@@ -11,54 +11,54 @@ curl;Incline Dumbbell Curl;biceps;per_hand;reps;;Adjustable Incline Bench
 preacher_curl;Preacher Curl;biceps;machine;reps;;Preacher Curl
 seated_calf;Seated Calf Raise;calves;machine;reps;;Seated Calf Raise
 calf;Standing Calf Raise;calves;machine;reps;;Standing Calf Raise
-assisted_dip;Assisted Dips;chest;assisted_load;reps;;Assisted Chin/Dip
-bench_press;Bench Press;chest;total;reps;;Flat Bench Press Station
-dip;Dips;chest;added_load;reps;;Dip Bars
-db_bench_press;Dumbbell Bench Press;chest;per_hand;reps;;Adjustable Incline Bench
-incline_fly;Hammer Strength Incline Fly;chest;machine;reps;;Incline Chest Fly
-cable_fly;High-to-Low Cable Fly;chest;machine;reps;;Dual Adjustable Pulley
-incline_bench_press;Incline Bench Press;chest;total;reps;;Incline Bench Press Station
-incline_db_press;Low Incline Dumbbell Press;chest;per_hand;reps;;Adjustable Incline Bench
-machine_chest_press;Machine Chest Press;chest;machine;reps;;Chest Press
-pec_deck;Pec Deck;chest;machine;reps;;Pec Deck
-seated_cable_fly;Seated Cable Fly;chest;machine;reps;;Dual Adjustable Pulley
-db_shoulder_press;Dumbbell Shoulder Press;front_delts;per_hand;reps;;Adjustable Incline Bench
-machine_shoulder_press;Machine Shoulder Press;front_delts;machine;reps;;Shoulder Press
-overhead_press;Overhead Press;front_delts;total;reps;;Olympic Barbell
+assisted_dip;Assisted Dips;chest;assisted_load;reps;triceps|front_delts;Assisted Chin/Dip
+bench_press;Bench Press;chest;total;reps;triceps|front_delts;Flat Bench Press Station
+dip;Dips;chest;added_load;reps;triceps|front_delts;Dip Bars
+db_bench_press;Dumbbell Bench Press;chest;per_hand;reps;triceps|front_delts;Adjustable Incline Bench
+incline_fly;Hammer Strength Incline Fly;chest;machine;reps;front_delts;Incline Chest Fly
+cable_fly;High-to-Low Cable Fly;chest;machine;reps;front_delts;Dual Adjustable Pulley
+incline_bench_press;Incline Bench Press;chest;total;reps;triceps|front_delts;Incline Bench Press Station
+incline_db_press;Low Incline Dumbbell Press;chest;per_hand;reps;triceps|front_delts;Adjustable Incline Bench
+machine_chest_press;Machine Chest Press;chest;machine;reps;triceps|front_delts;Chest Press
+pec_deck;Pec Deck;chest;machine;reps;front_delts;Pec Deck
+seated_cable_fly;Seated Cable Fly;chest;machine;reps;front_delts;Dual Adjustable Pulley
+db_shoulder_press;Dumbbell Shoulder Press;front_delts;per_hand;reps;triceps|lateral_delts;Adjustable Incline Bench
+machine_shoulder_press;Machine Shoulder Press;front_delts;machine;reps;triceps|lateral_delts;Shoulder Press
+overhead_press;Overhead Press;front_delts;total;reps;triceps|lateral_delts;Olympic Barbell
 hip_abduction;Hip Abduction;glutes;machine;reps;;Hip Abductor
-hip_thrust;Hip Thrust;glutes;total;reps;;Olympic Barbell
-deadlift;Deadlift;hamstrings;total;reps;;Olympic Barbell
-lying_leg_curl;Lying Leg Curl;hamstrings;machine;reps;;Lying Leg Curl
-rdl;Romanian Deadlift;hamstrings;total;reps;;Olympic Barbell
-leg_curl;Seated Leg Curl;hamstrings;machine;reps;;Seated Leg Curl
-cable_lateral_raise;Cable Lateral Raise;lateral_delts;machine;reps;;Dual Adjustable Pulley
-db_lateral_raise;Dumbbell Lateral Raise;lateral_delts;per_hand;reps;;Dumbbell Rack
-lateral_raise;Incline Lateral Raise;lateral_delts;per_hand;reps;;Adjustable Incline Bench
-assisted_chin_up;Assisted Chin-Ups;lats;assisted_load;reps;;Assisted Chin/Dip
-assisted_pull_up;Assisted Pull-Ups;lats;assisted_load;reps;;Assisted Chin/Dip
-chin_up;Chin-Ups;lats;added_load;reps;;Multi-Grip Pull-Up Bar
-lat_pulldown;Lat Pulldown;lats;machine;reps;;Lat Pulldown
-pull_up;Pull-Ups;lats;added_load;reps;;Multi-Grip Pull-Up Bar
-straight_arm_pulldown;Straight-Arm Pulldown;lats;machine;reps;;Dual Adjustable Pulley
-back_extension;Back Extension;lower_back;added_load;reps;;45° Back Extension Bench
-back_extension_hold;Isometric Back Extension Hold;lower_back;added_load;duration;;45° Back Extension Bench
-back_squat;Back Squat;quadriceps;total;reps;;Olympic Barbell
-belt_squat;Belt Squat;quadriceps;machine;reps;;Belt Squat
-bulgarian_split_squat;Bulgarian Split Squat;quadriceps;per_hand;reps;;Dumbbell Rack
-hack_squat;Hack Squat;quadriceps;machine;reps;;Hack Squat
+hip_thrust;Hip Thrust;glutes;total;reps;hamstrings|adductors;Olympic Barbell
+deadlift;Deadlift;hamstrings;total;reps;glutes|quadriceps|lower_back|upper_back;Olympic Barbell
+lying_leg_curl;Lying Leg Curl;hamstrings;machine;reps;calves;Lying Leg Curl
+rdl;Romanian Deadlift;hamstrings;total;reps;glutes|lower_back;Olympic Barbell
+leg_curl;Seated Leg Curl;hamstrings;machine;reps;calves;Seated Leg Curl
+cable_lateral_raise;Cable Lateral Raise;lateral_delts;machine;reps;upper_back;Dual Adjustable Pulley
+db_lateral_raise;Dumbbell Lateral Raise;lateral_delts;per_hand;reps;upper_back;Dumbbell Rack
+lateral_raise;Incline Lateral Raise;lateral_delts;per_hand;reps;upper_back;Adjustable Incline Bench
+assisted_chin_up;Assisted Chin-Ups;lats;assisted_load;reps;biceps|upper_back;Assisted Chin/Dip
+assisted_pull_up;Assisted Pull-Ups;lats;assisted_load;reps;biceps|upper_back;Assisted Chin/Dip
+chin_up;Chin-Ups;lats;added_load;reps;biceps|upper_back;Multi-Grip Pull-Up Bar
+lat_pulldown;Lat Pulldown;lats;machine;reps;biceps|upper_back;Lat Pulldown
+pull_up;Pull-Ups;lats;added_load;reps;biceps|upper_back;Multi-Grip Pull-Up Bar
+straight_arm_pulldown;Straight-Arm Pulldown;lats;machine;reps;rear_delts|triceps;Dual Adjustable Pulley
+back_extension;Back Extension;lower_back;added_load;reps;glutes|hamstrings;45° Back Extension Bench
+back_extension_hold;Isometric Back Extension Hold;lower_back;added_load;duration;glutes|hamstrings;45° Back Extension Bench
+back_squat;Back Squat;quadriceps;total;reps;glutes|adductors|lower_back;Olympic Barbell
+belt_squat;Belt Squat;quadriceps;machine;reps;glutes|adductors;Belt Squat
+bulgarian_split_squat;Bulgarian Split Squat;quadriceps;per_hand;reps;glutes|adductors;Dumbbell Rack
+hack_squat;Hack Squat;quadriceps;machine;reps;glutes|adductors;Hack Squat
 leg_extension;Leg Extension;quadriceps;machine;reps;;Leg Extension
-leg_press;Leg Press;quadriceps;machine;reps;;Linear Leg Press
-lunge;Walking Lunge;quadriceps;per_hand;reps;;Dumbbell Rack
-rear_fly;Chest Supported Rear Delt Fly;rear_delts;per_hand;reps;;Adjustable Incline Bench
-face_pull;Face Pull;rear_delts;machine;reps;;Dual Adjustable Pulley
-reverse_pec_deck;Reverse Pec Deck;rear_delts;machine;reps;;Reverse Pec Deck
+leg_press;Leg Press;quadriceps;machine;reps;glutes|adductors;Linear Leg Press
+lunge;Walking Lunge;quadriceps;per_hand;reps;glutes|adductors;Dumbbell Rack
+rear_fly;Chest Supported Rear Delt Fly;rear_delts;per_hand;reps;upper_back;Adjustable Incline Bench
+face_pull;Face Pull;rear_delts;machine;reps;upper_back;Dual Adjustable Pulley
+reverse_pec_deck;Reverse Pec Deck;rear_delts;machine;reps;upper_back;Reverse Pec Deck
 cable_pushdown;Cable Triceps Pushdown;triceps;machine;reps;;Dual Adjustable Pulley
 db_overhead_extension;Dumbbell Overhead Triceps Extension;triceps;per_hand;reps;;Dumbbell Rack
 extension;Overhead Cable Triceps Extension;triceps;machine;reps;;Dual Adjustable Pulley
 skull_crusher;Skull Crusher;triceps;total;reps;;
-barbell_row;Barbell Row;upper_back;total;reps;;Olympic Barbell
-db_row;Dumbbell Row;upper_back;per_hand;reps;;Dumbbell Rack
-machine_row;Machine Row;upper_back;machine;reps;;Iso-Lateral Row
-prone_row;Prone Row (Lying T-Bar Row);upper_back;machine;reps;;Prone Row Machine
-tbar_row;T-Bar Row;upper_back;total;reps;;T-Bar Row Station
-row;Wide Grip Seated Cable Row;upper_back;machine;reps;;Seated Cable Row
+barbell_row;Barbell Row;upper_back;total;reps;lats|biceps|rear_delts|lower_back;Olympic Barbell
+db_row;Dumbbell Row;upper_back;per_hand;reps;lats|biceps|rear_delts;Dumbbell Rack
+machine_row;Machine Row;upper_back;machine;reps;lats|biceps|rear_delts;Iso-Lateral Row
+prone_row;Prone Row (Lying T-Bar Row);upper_back;machine;reps;lats|biceps|rear_delts;Prone Row Machine
+tbar_row;T-Bar Row;upper_back;total;reps;lats|biceps|rear_delts|lower_back;T-Bar Row Station
+row;Wide Grip Seated Cable Row;upper_back;machine;reps;lats|biceps|rear_delts;Seated Cable Row

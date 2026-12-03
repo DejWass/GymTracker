@@ -1,0 +1,64 @@
+cvik_id;cvik;partie;stroj;vyrobce;poznamka
+crunch;Cable Crunch;abs;Dual Adjustable Pulley;Hammer Strength;Pro Straight-Arm Pulldown dlouhé segmentované lano
+hanging_leg_raise;Hanging Leg Raise;abs;Multi-Grip Pull-Up Bar;;Zahnutá hrazda
+machine_crunch;Machine Crunch;abs;Abdominal Crunch;Hammer Strength;Model a výrobce ověřit na místě
+hip_adduction;Hip Adduction;adductors;Hip Adductor;Hammer Strength;Model a výrobce ověřit na místě
+barbell_curl;Barbell Curl;biceps;Olympic Barbell;;Volná osa
+cable_curl;Cable Curl;biceps;Dual Adjustable Pulley;Hammer Strength;Pro Straight-Arm Pulldown dlouhé segmentované lano
+db_curl;Dumbbell Curl;biceps;Dumbbell Rack;;
+hammer_curl;Hammer Curl;biceps;Dumbbell Rack;;
+curl;Incline Dumbbell Curl;biceps;Adjustable Incline Bench;;Použití s jednoručkami
+preacher_curl;Preacher Curl;biceps;Preacher Curl;Hammer Strength;Model a výrobce ověřit na místě
+seated_calf;Seated Calf Raise;calves;Seated Calf Raise;Hammer Strength;Model a výrobce ověřit na místě
+calf;Standing Calf Raise;calves;Standing Calf Raise;Hammer Strength;Model a výrobce ověřit na místě
+assisted_dip;Assisted Dips;chest;Assisted Chin/Dip;Hammer Strength;Model a výrobce ověřit na místě
+bench_press;Bench Press;chest;Flat Bench Press Station;;
+dip;Dips;chest;Dip Bars;;
+db_bench_press;Dumbbell Bench Press;chest;Adjustable Incline Bench;;Použití s jednoručkami
+incline_fly;Hammer Strength Incline Fly;chest;Incline Chest Fly;Hammer Strength;Model a výrobce ověřit na místě
+cable_fly;High-to-Low Cable Fly;chest;Dual Adjustable Pulley;Hammer Strength;Pro Straight-Arm Pulldown dlouhé segmentované lano
+incline_bench_press;Incline Bench Press;chest;Incline Bench Press Station;;
+incline_db_press;Low Incline Dumbbell Press;chest;Adjustable Incline Bench;;Použití s jednoručkami
+machine_chest_press;Machine Chest Press;chest;Chest Press;Hammer Strength;Model a výrobce ověřit na místě
+pec_deck;Pec Deck;chest;Pec Deck;Hammer Strength;Model a výrobce ověřit na místě
+seated_cable_fly;Seated Cable Fly;chest;Dual Adjustable Pulley;Hammer Strength;Pro Straight-Arm Pulldown dlouhé segmentované lano
+db_shoulder_press;Dumbbell Shoulder Press;front_delts;Adjustable Incline Bench;;Použití s jednoručkami
+machine_shoulder_press;Machine Shoulder Press;front_delts;Shoulder Press;Hammer Strength;Model a výrobce ověřit na místě
+overhead_press;Overhead Press;front_delts;Olympic Barbell;;Volná osa
+hip_abduction;Hip Abduction;glutes;Hip Abductor;Hammer Strength;Model a výrobce ověřit na místě
+hip_thrust;Hip Thrust;glutes;Olympic Barbell;;Volná osa
+deadlift;Deadlift;hamstrings;Olympic Barbell;;Volná osa
+lying_leg_curl;Lying Leg Curl;hamstrings;Lying Leg Curl;Hammer Strength;Model a výrobce ověřit na místě
+rdl;Romanian Deadlift;hamstrings;Olympic Barbell;;Volná osa
+leg_curl;Seated Leg Curl;hamstrings;Seated Leg Curl;Hammer Strength;Model a výrobce ověřit na místě
+cable_lateral_raise;Cable Lateral Raise;lateral_delts;Dual Adjustable Pulley;Hammer Strength;Pro Straight-Arm Pulldown dlouhé segmentované lano
+db_lateral_raise;Dumbbell Lateral Raise;lateral_delts;Dumbbell Rack;;
+lateral_raise;Incline Lateral Raise;lateral_delts;Adjustable Incline Bench;;Použití s jednoručkami
+assisted_chin_up;Assisted Chin-Ups;lats;Assisted Chin/Dip;Hammer Strength;Model a výrobce ověřit na místě
+assisted_pull_up;Assisted Pull-Ups;lats;Assisted Chin/Dip;Hammer Strength;Model a výrobce ověřit na místě
+chin_up;Chin-Ups;lats;Multi-Grip Pull-Up Bar;;Zahnutá hrazda
+lat_pulldown;Lat Pulldown;lats;Lat Pulldown;Hammer Strength;Model a výrobce ověřit na místě
+pull_up;Pull-Ups;lats;Multi-Grip Pull-Up Bar;;Zahnutá hrazda
+straight_arm_pulldown;Straight-Arm Pulldown;lats;Dual Adjustable Pulley;Hammer Strength;Pro Straight-Arm Pulldown dlouhé segmentované lano
+back_extension;Back Extension;lower_back;45° Back Extension Bench;;45° lavice
+back_extension_hold;Isometric Back Extension Hold;lower_back;45° Back Extension Bench;;45° lavice
+back_squat;Back Squat;quadriceps;Olympic Barbell;;Volná osa
+belt_squat;Belt Squat;quadriceps;Belt Squat;Hammer Strength;Model a výrobce ověřit na místě
+bulgarian_split_squat;Bulgarian Split Squat;quadriceps;Dumbbell Rack;;
+hack_squat;Hack Squat;quadriceps;Hack Squat;Hammer Strength;Model a výrobce ověřit na místě
+leg_extension;Leg Extension;quadriceps;Leg Extension;Hammer Strength;Model a výrobce ověřit na místě
+leg_press;Leg Press;quadriceps;Linear Leg Press;Hammer Strength;Model a výrobce ověřit na místě
+lunge;Walking Lunge;quadriceps;Dumbbell Rack;;
+rear_fly;Chest Supported Rear Delt Fly;rear_delts;Adjustable Incline Bench;;Použití s jednoručkami
+face_pull;Face Pull;rear_delts;Dual Adjustable Pulley;Hammer Strength;Pro Straight-Arm Pulldown dlouhé segmentované lano
+reverse_pec_deck;Reverse Pec Deck;rear_delts;Reverse Pec Deck;Hammer Strength;Model a výrobce ověřit na místě
+cable_pushdown;Cable Triceps Pushdown;triceps;Dual Adjustable Pulley;Hammer Strength;Pro Straight-Arm Pulldown dlouhé segmentované lano
+db_overhead_extension;Dumbbell Overhead Triceps Extension;triceps;Dumbbell Rack;;
+extension;Overhead Cable Triceps Extension;triceps;Dual Adjustable Pulley;Hammer Strength;Pro Straight-Arm Pulldown dlouhé segmentované lano
+skull_crusher;Skull Crusher;triceps;;;
+barbell_row;Barbell Row;upper_back;Olympic Barbell;;Volná osa
+db_row;Dumbbell Row;upper_back;Dumbbell Rack;;
+machine_row;Machine Row;upper_back;Iso-Lateral Row;Hammer Strength;Model a výrobce ověřit na místě
+prone_row;Prone Row (Lying T-Bar Row);upper_back;Prone Row Machine;Hammer Strength;"Vodorovná lavice, osa pod lavicí; model neověřen"
+tbar_row;T-Bar Row;upper_back;T-Bar Row Station;;"Volná osa / landmine; ověřit dostupnost"
+row;Wide Grip Seated Cable Row;upper_back;Seated Cable Row;Hammer Strength;Model a výrobce ověřit na místě
