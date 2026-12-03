@@ -114,7 +114,7 @@ test('log a workout, survive a reload, finish, and see previous values next time
   await press.getByLabel('Váha, série 2').fill('');
   const row = page.getByRole('region', { name: 'Wide Grip Seated Cable Row' });
   await open(row);
-  await expect(row.getByRole('button', { name: 'Stroj: neuvedeno' })).toBeVisible();
+  // Which machine is filled in depends on what other runs linked to this shared exercise; see the own-exercise test.
   const cable = uniqueName('Kladka');
   await pickMachine(page, row, cable, true);
 
@@ -607,17 +607,20 @@ test('own exercise: add it, link a machine, use it in the plan; it cannot be del
   await page.getByRole('button', { name: 'Uložit plán' }).click();
   await expect(page.getByTestId('next-day')).toHaveText('Trénink D');
 
-  // In the workout the machine linked to the exercise is offered first, even before a favourite.
+  // Never done before: the only machine linked to the exercise is filled in.
   await page.getByRole('button', { name: 'Začít trénink D' }).click();
   const card = page.getByRole('region', { name });
+  await expect(card.getByRole('button', { name: `Stroj: ${machine}` })).toBeVisible();
+  // In the picker the machine linked to the exercise is offered first, even before a favourite.
   await card.getByRole('button', { name: /^Stroj:/ }).click();
   const sheet = page.getByRole('dialog');
   const machines = sheet.getByRole('list', { name: 'Stroje' }).getByRole('listitem');
   await expect(machines.nth(1)).toContainText(machine);
   await expect(machines.nth(1)).toContainText('k tomuto cviku');
   await expect(machines.nth(2)).toContainText(other);
-  await sheet.getByRole('button', { name: new RegExp(`^${machine}`) }).click();
-  await expect(card.getByRole('button', { name: `Stroj: ${machine}` })).toBeVisible();
+  // Logged without a machine, as workouts were before machines got filled in.
+  await sheet.getByRole('button', { name: /^Bez stroje/ }).click();
+  await expect(card.getByRole('button', { name: 'Stroj: neuvedeno' })).toBeVisible();
   await card.getByLabel('Váha, série 1').fill('40');
   await card.getByLabel('Opakování, série 1').fill('10');
   await card.getByRole('button', { name: 'Hotovo, série 1' }).click();
@@ -625,6 +628,20 @@ test('own exercise: add it, link a machine, use it in the plan; it cannot be del
   await expect(page.getByTestId('next-day')).toHaveText('Trénink A');
   await page.getByRole('navigation', { name: 'Dny plánu' }).getByRole('button', { name: /^D/ }).click();
   await expect(page.getByTestId('last-time').first()).toHaveText('Minule 40 kg × 10');
+
+  // Next time the machine is filled in again and takes over the numbers logged without one.
+  await page.getByRole('button', { name: 'Začít trénink D' }).click();
+  await expect(card.getByRole('button', { name: `Stroj: ${machine}` })).toBeVisible();
+  await expect(card.getByTestId('previous')).toContainText('40 kg × 10');
+  await expect(card.getByLabel('Váha, série 1')).toHaveAttribute('placeholder', '40');
+  await expect(card.getByTestId('first-time')).toHaveCount(0);
+  // Another machine starts from scratch; back on the default one the numbers return.
+  await pickMachine(page, card, other);
+  await expect(card.getByTestId('first-time')).toBeVisible();
+  await pickMachine(page, card, machine);
+  await expect(card.getByTestId('previous')).toContainText('40 kg × 10');
+  await page.getByRole('button', { name: 'Zahodit trénink' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Zahodit' }).click();
 
   // In a plan and in the history: it can be renamed, not deleted.
   await page.getByRole('navigation', { name: 'Hlavní' }).getByRole('link', { name: 'Nastavení' }).click();

@@ -16,11 +16,13 @@ import { draftStore } from './draft-store';
 import { ExerciseCard } from './ExerciseCard';
 import { RestTimerBar } from './RestTimerBar';
 import { getHistory } from '../history/repository';
-import { lastOnEquipment } from '../progress/stats';
+import { defaultEquipment } from '../equipment/order';
+import { rememberedEquipment } from '../equipment/repository';
+import { baselineOn } from '../progress/stats';
 import { syncEngine } from '../sync/sync';
 import { finishWorkout } from './finish-workout';
 import { sessionRepository } from './session-repository';
-import { loadPrevious } from './start-workout';
+import { loadStartingPoint } from './start-workout';
 import type { CatalogExercise, DraftExercise, DraftSession } from './types';
 
 export function WorkoutPage() {
@@ -154,10 +156,10 @@ function Workout({ initial }: { initial: DraftSession }) {
     const replacement = catalog.items?.find((c) => c.id === exerciseId);
     if (!replacement) return;
     setSubstituting(null);
-    const previous = await loadPrevious(draft.userId, sessionRepository, [
+    const start = await loadStartingPoint(draft.userId, sessionRepository, [
       { exerciseId: replacement.id, weightConvention: replacement.weightConvention },
     ]);
-    change((d) => substituteExercise(d, exerciseKey, replacement, previous.get(replacement.id) ?? []));
+    change((d) => substituteExercise(d, exerciseKey, replacement, start.previous.get(replacement.id) ?? [], start.defaultEquipment.get(replacement.id)));
   }
 
   /**
@@ -170,8 +172,9 @@ function Workout({ initial }: { initial: DraftSession }) {
     if (!exercise) return;
     const equipmentId = equipment?.id ?? null;
     try {
-      const { sessions } = await getHistory(draft.userId);
-      const last = lastOnEquipment(sessions, exercise, equipmentId);
+      const [{ sessions }, machines] = await Promise.all([getHistory(draft.userId), rememberedEquipment(draft.userId)]);
+      // The machine the exercise starts on by default keeps the numbers logged before it was filled in.
+      const last = baselineOn(sessions, exercise, equipmentId, defaultEquipment(machines, exercise.exerciseId)?.id ?? null);
       change((d) => {
         const now = d.exercises.find((e) => e.key === exerciseKey);
         // The lifter may have switched again, or replaced the exercise, while this was loading.

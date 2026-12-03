@@ -1,11 +1,15 @@
 import { readCache, writeCache } from '../../lib/local-db';
+import { listEquipment } from '../equipment/repository';
+import type { Equipment } from '../equipment/types';
 import { getHistory } from '../history/repository';
+import type { HistorySession } from '../history/types';
 import type { PlanDay, WeightConvention } from '../plans/types';
-import { suggestionsFor, type Suggestion } from '../progress/stats';
+import { suggestionsFor } from '../progress/stats';
 import { createDraft, type StartAdjustment } from './draft';
 import type { DraftStore } from './draft-store';
 import { pickPrevious, previousFromServer, type PreviousSession } from './previous';
 import type { SessionRepository } from './session-repository';
+import { withDefaultEquipment, type Performed, type StartingPoint } from './starting-point';
 import type { PreviousSet } from './types';
 
 export const BODYWEIGHT_KEY = 'bodyweight';
@@ -39,6 +43,28 @@ export async function loadPrevious(
   return result;
 }
 
+/**
+ * Everything needed to start the given exercises. Each source falls back to what the phone remembers,
+ * and a missing one only costs its part (no hint, no machine filled in): starting never fails on it.
+ */
+export async function loadStartingPoint(userId: string, repository: SessionRepository, exercises: readonly Performed[]): Promise<StartingPoint> {
+  const [previous, sessions, machines] = await Promise.all([
+    loadPrevious(userId, repository, exercises),
+    getHistory(userId).then(
+      (history) => history.sessions,
+      (error: unknown) => {
+        console.warn('Progression hints unavailable', error);
+        return [] as HistorySession[];
+      },
+    ),
+    listEquipment(userId).catch((error: unknown) => {
+      console.warn('The machine list is unavailable, no machine is filled in', error);
+      return [] as Equipment[];
+    }),
+  ]);
+  return withDefaultEquipment({ machines, sessions, exercises, previous, suggestions: suggestionsFor(sessions, exercises) });
+}
+
 export async function startWorkout(deps: {
   userId: string;
   day: PlanDay;
@@ -53,15 +79,10 @@ export async function startWorkout(deps: {
       ? { exerciseId: adjustment.exercise.id, weightConvention: adjustment.exercise.weightConvention }
       : { exerciseId: e.exerciseId, weightConvention: e.weightConvention };
   });
-  const previous = await loadPrevious(deps.userId, deps.repository, performed);
-  let suggestions = new Map<string, Suggestion>();
-  try {
-    suggestions = suggestionsFor((await getHistory(deps.userId)).sessions, performed);
-  } catch (error) {
-    console.warn('Progression hints unavailable', error);
-  }
+  const { previous, suggestions, defaultEquipment: machines } = await loadStartingPoint(deps.userId, deps.repository, performed);
   const draft = createDraft({
     suggestions,
+    defaultEquipment: machines,
     bodyweightKg: await readCache<number>(deps.userId, BODYWEIGHT_KEY),
     id: crypto.randomUUID(),
     userId: deps.userId,

@@ -1,4 +1,4 @@
-import { networkFirst } from '../../lib/local-db';
+import { networkFirst, readCache } from '../../lib/local-db';
 import { supabase } from '../../lib/supabase';
 import type { Equipment } from './types';
 
@@ -10,11 +10,12 @@ export class EquipmentError extends Error {
 }
 
 const COLUMNS = 'id, name, manufacturer, note, created_by';
+const CACHE_KEY = 'equipment';
 const UNIQUE_VIOLATION = '23505';
 
 /** The shared list with the member's own favourites. Remembered in the phone, so picking works offline. */
 export function listEquipment(userId: string): Promise<Equipment[]> {
-  return networkFirst(userId, 'equipment', async () => {
+  return networkFirst(userId, CACHE_KEY, async () => {
     const [machines, favorites, links] = await Promise.all([
       supabase.from('equipment').select(COLUMNS).order('name'),
       supabase.from('equipment_favorites').select('equipment_id').eq('user_id', userId),
@@ -35,6 +36,9 @@ export function listEquipment(userId: string): Promise<Equipment[]> {
     }));
   });
 }
+
+/** The list as this phone last saw it, without asking the server. Empty when it was never loaded. */
+export const rememberedEquipment = async (userId: string): Promise<Equipment[]> => (await readCache<Equipment[]>(userId, CACHE_KEY)) ?? [];
 
 export async function addEquipment(userId: string, name: string): Promise<Equipment> {
   const { data, error } = await supabase.from('equipment').insert({ name: name.trim(), created_by: userId }).select(COLUMNS).single();

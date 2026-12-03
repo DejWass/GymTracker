@@ -12,6 +12,7 @@ import { draftStore } from '../workout/draft-store';
 import { completedSetCount, remainingSetCount } from '../workout/draft';
 import { SyncStatus } from '../sync/SyncStatus';
 import { useOutbox } from '../sync/sync';
+import { listEquipment } from '../equipment/repository';
 import { getHistory } from '../history/repository';
 import { lastSetsByExercise } from '../progress/stats';
 import { formatPreviousSets } from '../workout/format';
@@ -63,6 +64,8 @@ export function DashboardPage() {
   }
 
   const data = useAsync(userId, async () => {
+    // Kept in the phone so a workout started without a connection can still fill in the machines.
+    void listEquipment(userId).catch(() => undefined);
     const [plan, last, history] = await Promise.all([
       planRepository.getPlan(userId),
       planRepository.getLastCompletedSession(userId),

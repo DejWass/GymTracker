@@ -29,10 +29,14 @@ export interface ChosenEquipment {
   name: string;
 }
 
-/** The machine from last time: previous values are only comparable on the same one. */
-function lastEquipment(previous: PreviousSet[]): { equipment: string | null; equipmentId: string | null } {
+/**
+ * The machine to start on. The one from last time wins: previous values are only comparable on the
+ * same one. Without it, the machine the exercise is known to be done on (`fallback`) is filled in.
+ */
+function startingEquipment(previous: PreviousSet[], fallback?: ChosenEquipment | null): { equipment: string | null; equipmentId: string | null } {
   const used = previous.find((p) => p.equipment || p.equipmentId);
-  return { equipment: used?.equipment ?? null, equipmentId: used?.equipmentId ?? null };
+  if (used) return { equipment: used.equipment ?? null, equipmentId: used.equipmentId ?? null };
+  return { equipment: fallback?.name ?? null, equipmentId: fallback?.id ?? null };
 }
 
 /** Counts towards the prescribed sets: neither a warm-up nor a drop. */
@@ -56,6 +60,8 @@ export function createDraft(input: {
   adjustments?: ReadonlyMap<string, StartAdjustment>;
   /** Keyed like `previous`. */
   suggestions?: ReadonlyMap<string, Suggestion>;
+  /** Keyed like `previous`: the machine to start on when last time gives none. */
+  defaultEquipment?: ReadonlyMap<string, ChosenEquipment>;
   bodyweightKg?: number | null;
   startedAt: string;
   newId: NewId;
@@ -94,7 +100,7 @@ export function createDraft(input: {
         skipped: adjustment?.kind === 'skip',
         assisted: performed.weightConvention === 'added_load' && isAssisted(previous),
         substitutedFrom: performed.id === e.exerciseId ? null : e.exerciseId,
-        ...lastEquipment(previous),
+        ...startingEquipment(previous, input.defaultEquipment?.get(performed.id)),
         previous,
         suggestion: input.suggestions?.get(performed.id) ?? null,
         sets: Array.from({ length: e.sets }, () => emptySet(input.newId())),
@@ -321,6 +327,7 @@ export function substituteExercise(
   exerciseKey: string,
   replacement: CatalogExercise,
   previous: PreviousSet[],
+  defaultEquipment?: ChosenEquipment | null,
 ): DraftSession {
   return mapExercise(draft, exerciseKey, (e) => {
     if (e.exerciseId === replacement.id) return e;
@@ -336,7 +343,7 @@ export function substituteExercise(
       substitutedFrom: replacement.id === original ? null : original,
       assisted: replacement.weightConvention === 'added_load' && isAssisted(previous),
       skipped: false,
-      ...lastEquipment(previous),
+      ...startingEquipment(previous, defaultEquipment),
       previous,
       suggestion: null,
       closed: false,

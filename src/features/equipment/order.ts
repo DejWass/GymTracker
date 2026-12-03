@@ -23,5 +23,17 @@ export function orderForExercise(list: readonly Equipment[], exerciseId: string,
   return { linked: ordered.filter(isLinked), other: ordered.filter((e) => !isLinked(e)) };
 }
 
+/**
+ * The machine an exercise starts on when the lifter has not used one for it yet: the only machine
+ * linked to the exercise, or the only favourite among several. Anything less certain is left to the
+ * lifter, so the answer is null.
+ */
+export function defaultEquipment(list: readonly Equipment[], exerciseId: string): Equipment | null {
+  const linked = list.filter((e) => e.links.some((l) => l.exerciseId === exerciseId));
+  if (linked.length === 1) return linked[0]!;
+  const starred = linked.filter((e) => e.favorite);
+  return starred.length === 1 ? starred[0]! : null;
+}
+
 /** True when a machine of that name already exists, so the list does not offer to add it again. */
 export const hasName = (list: readonly Equipment[], name: string) => list.some((e) => searchKey(e.name) === searchKey(name));

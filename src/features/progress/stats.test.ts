@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { applyOutbox, groupByExercise, sessionFromPayload, sessionToPayload } from '../history/model';
 import type { HistorySession, HistorySet } from '../history/types';
 import type { OutboxEntry } from '../sync/types';
-import { epley, exerciseStats, lastOnEquipment, lastSetsByExercise, movedLoad, startOfWeek, suggestionsFor, suggestProgression, weeklySetsByMuscle } from './stats';
+import { baselineOn, epley, exerciseStats, lastOnEquipment, lastSetsByExercise, movedLoad, startOfWeek, suggestionsFor, suggestProgression, weeklySetsByMuscle } from './stats';
 
 let counter = 0;
 const set = (over: Partial<HistorySet> = {}): HistorySet => ({
@@ -208,6 +208,17 @@ describe('per machine', () => {
   it('a machine never used for the exercise has no baseline', () => {
     expect(lastOnEquipment(sessions, squat, 'eq-new')).toEqual({ previous: [], suggestion: null });
     expect(lastOnEquipment(sessions, { exerciseId: 'rdl', weightConvention: 'total' }, 'eq-hammer')).toEqual({ previous: [], suggestion: null });
+  });
+
+  it('the default machine takes over numbers logged without a machine until it has its own', () => {
+    // Never used: starts from the workout logged without a machine.
+    expect(baselineOn(sessions, squat, 'eq-new', 'eq-new').previous.map((s) => s.weightKg)).toEqual([60]);
+    // Its own history wins, even when the workout without a machine is newer.
+    expect(baselineOn(sessions, squat, 'eq-hammer', 'eq-hammer').previous.map((s) => s.weightKg)).toEqual([120, 120, 120]);
+    // Any other machine still starts from scratch, and "no machine" is just itself.
+    expect(baselineOn(sessions, squat, 'eq-new', 'eq-hammer')).toEqual({ previous: [], suggestion: null });
+    expect(baselineOn(sessions, squat, 'eq-new', null)).toEqual({ previous: [], suggestion: null });
+    expect(baselineOn(sessions, squat, null, null).previous.map((s) => s.weightKg)).toEqual([60]);
   });
 
   it('progress keeps one series per machine', () => {

@@ -268,6 +268,31 @@ describe('RIR unknown and equipment', () => {
       .toMatchObject({ equipment: 'Hammer Strength', equipmentId: 'eq-hammer' });
   });
 
+  it('without a machine from last time it starts on the default one and keeps last time\'s numbers', () => {
+    const defaults = new Map([['hack_squat', smith]]);
+    const withDefault = (previous: PreviousSet[]) =>
+      createDraft({ id: 's', userId: 'u', day: single, startedAt: '2026-12-01T10:00:00.000Z', previous: new Map([['hack_squat', previous]]), defaultEquipment: defaults, newId: () => crypto.randomUUID() });
+
+    expect(withDefault([]).exercises[0]).toMatchObject({ equipment: 'Smith', equipmentId: 'eq-smith', previous: [] });
+    const unassigned = withDefault([{ weightKg: 100, reps: 10, rir: 2, equipment: null, equipmentId: null }]);
+    expect(unassigned.exercises[0]).toMatchObject({ equipment: 'Smith', equipmentId: 'eq-smith' });
+    expect(previousFor(unassigned.exercises[0]!, unassigned.exercises[0]!.sets[0]!.id)).toMatchObject({ weightKg: 100, reps: 10 });
+    // The machine from last time has priority over the default.
+    expect(withDefault([{ weightKg: 100, reps: 10, rir: 2, equipment: 'Hammer Strength', equipmentId: 'eq-hammer' }]).exercises[0])
+      .toMatchObject({ equipment: 'Hammer Strength', equipmentId: 'eq-hammer' });
+    expect(toSessionPayload(unassigned, null, 'm').sets[0]).toMatchObject({ equipment: 'Smith', equipment_id: 'eq-smith' });
+  });
+
+  it('a replacement exercise follows the same rule', () => {
+    const draft = start();
+    const key = draft.exercises[0]!.key;
+    const legPress = { id: 'leg_press', name: 'Leg Press', primaryMuscle: 'quadriceps', weightConvention: 'machine' as const };
+    expect(substituteExercise(draft, key, legPress, [], hammer).exercises[0]).toMatchObject({ equipment: 'Hammer Strength', equipmentId: 'eq-hammer' });
+    expect(substituteExercise(draft, key, legPress, []).exercises[0]).toMatchObject({ equipment: null, equipmentId: null });
+    expect(substituteExercise(draft, key, legPress, [{ weightKg: 150, reps: 10, rir: 2, equipment: 'Smith', equipmentId: 'eq-smith' }], hammer).exercises[0])
+      .toMatchObject({ equipment: 'Smith', equipmentId: 'eq-smith' });
+  });
+
   it('saves the chosen machine and "I do not know" on every set', () => {
     let draft = start();
     const squat = draft.exercises[0]!;

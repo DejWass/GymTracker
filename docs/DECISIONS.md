@@ -176,7 +176,8 @@ Beze změny dat a pravidel, jen jak se to ovládá.
 - **Série nese odkaz na stroj i jeho název** (`workout_sets.equipment_id` a `equipment`). Smazání stroje
   historii nemaže: odkaz zmizí, název zůstane. Neznámý odkaz při ukládání (stroj smazaný, zatímco
   trénink čekal ve frontě) se uloží jako „bez odkazu" a uložení neselže.
-- **Čísla se srovnávají jen na stejném stroji.** Trénink začíná na stroji z minula s jeho hodnotami.
+- **Čísla se srovnávají jen na stejném stroji.** Trénink začíná na stroji z minula s jeho hodnotami
+  (bez historie na výchozím stroji cviku, viz „Automatický výběr stroje").
   Po přepnutí stroje se minulé hodnoty i návrh progrese vezmou z posledního tréninku na tom stroji;
   na novém stroji není nic a nic se nenavrhuje. Hledá se v historii uložené v telefonu
   (posledních 60 tréninků), takže to funguje i bez připojení.
@@ -263,6 +264,23 @@ Beze změny dat a pravidel, jen jak se to ovládá.
 - **Týdenní objem** počítá časovou sérii jako jednu sérii, stejně jako sérii na opakování.
 - **Náhrada cviku jiným typem měření** nepřevádí rozsah: dostane výchozí (30–60 s, nebo 8–12 opakování).
 - Tréninky ostatních ve Skupině u časových sérií zatím ukazují jen váhu, bez sekund.
+
+## Automatický výběr stroje (2026-12-03)
+
+- **Stroj se u cviku předvyplní i bez historie.** Pořadí: (1) stroj z minulého tréninku toho cviku,
+  (2) jinak jediný stroj navázaný na cvik, (3) při více navázaných jediný oblíbený mezi nimi,
+  (4) jinak nic a vybere se ručně. Platí při založení tréninku i při náhradě cviku.
+- **Minulý trénink bez stroje se nebere jako volba „bez stroje".** Stroj se předvyplní a minulé hodnoty
+  i návrh progrese se převezmou ze zápisu bez stroje, dokud na tom stroji není vlastní historie; jakmile
+  je, platí ta (i když je starší). Převzetí platí jen pro výchozí stroj cviku, jiný stroj dál začíná
+  od nuly. Důsledek: kdo cvičí záměrně bez stroje cvik, který má výchozí stroj, musí ho pokaždé odebrat.
+- **Odvozuje se z vazeb cvik–stroj, v plánu stroj není.** Bez změny databáze. K 2026-12-03 má každý
+  z 62 cviků s vazbou právě jeden stroj; stroj v plánu má smysl řešit, až jich bude u cviků víc.
+- **Stroj přidaný ve výběru u cviku se na cvik naváže**, takže cvik pak má dva stroje a výchozí přestane
+  být jednoznačný. V praxi rozhodne krok 1 (stroj z minula), jinak oblíbený.
+- **Offline:** seznam strojů s vazbami a oblíbenými se ukládá do telefonu při každém načtení Přehledu
+  a při startu tréninku. Bez připojení se použije uložený; když v telefonu ještě není, trénink se
+  založí bez předvyplněných strojů.
 
 ## Otevřené
 

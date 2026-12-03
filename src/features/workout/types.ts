@@ -54,7 +54,7 @@ export interface DraftExercise {
   assisted: boolean;
   /** Exercise id from the plan when this one is a substitution. */
   substitutedFrom: string | null;
-  /** Machine used today; starts as the one from last time. Previous values and the hint belong to it. */
+  /** Machine used today; starts as the one from last time, else the one linked to the exercise. Previous values and the hint belong to it. */
   equipment?: string | null;
   equipmentId?: string | null;
   /** Ended by the lifter: the card is folded and open sets were dropped. */

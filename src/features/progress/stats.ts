@@ -241,6 +241,22 @@ export function lastOnEquipment(
 }
 
 /**
+ * Like `lastOnEquipment`, except that the machine the exercise starts on by default takes over the
+ * numbers logged without a machine until it has some of its own: before machines were filled in
+ * automatically, that is how the same work was written down.
+ */
+export function baselineOn(
+  sessions: readonly HistorySession[],
+  exercise: { exerciseId: string; weightConvention: WeightConvention },
+  equipmentId: string | null,
+  defaultEquipmentId: string | null,
+): ReturnType<typeof lastOnEquipment> {
+  const own = lastOnEquipment(sessions, exercise, equipmentId);
+  if (own.previous.length > 0 || equipmentId === null || equipmentId !== defaultEquipmentId) return own;
+  return lastOnEquipment(sessions, exercise, null);
+}
+
+/**
  * Completed working sets from the most recent session containing each exercise, keyed by
  * `exerciseId|weightConvention` (another convention is a different, non-comparable series).
  */

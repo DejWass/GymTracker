@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasName, orderEquipment, orderForExercise } from './order';
+import { defaultEquipment, hasName, orderEquipment, orderForExercise } from './order';
 import type { Equipment } from './types';
 
 const machine = (name: string, over: Partial<Equipment> = {}): Equipment => ({ id: name, name, manufacturer: null, note: null, mine: false, favorite: false, links: [], ...over });
@@ -30,5 +30,26 @@ describe('orderEquipment', () => {
   it('recognises an existing name however it is typed', () => {
     expect(hasName(list, ' lytka VSEDE ')).toBe(true);
     expect(hasName(list, 'Lýtka')).toBe(false);
+  });
+});
+
+describe('defaultEquipment', () => {
+  const squat = [{ exerciseId: 'hack_squat', mine: false }];
+
+  it('is the only machine linked to the exercise', () => {
+    const list = [machine('Hack squat', { links: squat }), machine('Kladka', { favorite: true })];
+    expect(defaultEquipment(list, 'hack_squat')?.name).toBe('Hack squat');
+    expect(defaultEquipment(list, 'rdl')).toBeNull();
+    expect(defaultEquipment([], 'hack_squat')).toBeNull();
+  });
+
+  it('with several linked machines it is the only favourite among them, otherwise none', () => {
+    const smith = machine('Smith', { links: squat });
+    const hack = machine('Hack squat', { links: squat });
+    // A favourite that is not linked to the exercise does not count.
+    const cable = machine('Kladka', { favorite: true });
+    expect(defaultEquipment([smith, hack, cable], 'hack_squat')).toBeNull();
+    expect(defaultEquipment([smith, { ...hack, favorite: true }, cable], 'hack_squat')?.name).toBe('Hack squat');
+    expect(defaultEquipment([{ ...smith, favorite: true }, { ...hack, favorite: true }], 'hack_squat')).toBeNull();
   });
 });
