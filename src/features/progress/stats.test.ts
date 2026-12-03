@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { applyOutbox, groupByExercise, sessionFromPayload, sessionToPayload } from '../history/model';
 import type { HistorySession, HistorySet } from '../history/types';
 import type { OutboxEntry } from '../sync/types';
-import { baselineOn, epley, exerciseStats, lastOnEquipment, lastSetsByExercise, movedLoad, startOfWeek, suggestionsFor, suggestProgression, weeklySetsByMuscle } from './stats';
+import { baselineOn, epley, exerciseStats, lastOnEquipment, lastSetsByExercise, movedLoad, startOfWeek, suggestionsFor, suggestProgression, weeklySetsByMuscle, weeklyTotal } from './stats';
 
 let counter = 0;
 const set = (over: Partial<HistorySet> = {}): HistorySet => ({
@@ -75,8 +75,9 @@ describe('weekly volume', () => {
     expect(startOfWeek(new Date(2026, 11, 7, 0, 5)).getDate()).toBe(7);
   });
 
+  const local = (y: number, m: number, d: number) => new Date(y, m, d, 18).toISOString();
+
   it('counts completed working sets per primary muscle and week', () => {
-    const local = (y: number, m: number, d: number) => new Date(y, m, d, 18).toISOString();
     const volume = weeklySetsByMuscle(
       [
         session(local(2026, 11, 1), [set(), set(), set({ primaryMuscle: 'chest' }), set({ warmup: true }), set({ completed: false })]),
@@ -88,9 +89,29 @@ describe('weekly volume', () => {
     );
     expect(volume.weeks.map((w) => w.getDate())).toEqual([16, 23, 30]);
     expect(volume.rows).toEqual([
-      { muscle: 'quadriceps', sets: [0, 0, 2] },
-      { muscle: 'chest', sets: [0, 1, 1] },
+      { muscle: 'quadriceps', sets: [0, 0, 2], indirect: [0, 0, 0] },
+      { muscle: 'chest', sets: [0, 1, 1], indirect: [0, 0, 0] },
     ]);
+  });
+
+  it('counts secondary muscles of the exercise as indirect sets, worth half', () => {
+    const press = { exerciseId: 'incline_db_press', primaryMuscle: 'chest' };
+    const volume = weeklySetsByMuscle(
+      [
+        session(local(2026, 11, 1), [set(press), set(press), set(press), set({ exerciseId: 'extension', primaryMuscle: 'triceps' }), set({ ...press, warmup: true }), set({ ...press, dropSet: true })]),
+        session(local(2026, 10, 25), [set(press)]),
+      ],
+      new Date(2026, 11, 2, 12),
+      2,
+      // The catalog may list the primary muscle or repeat one: neither counts twice.
+      new Map([['incline_db_press', ['triceps', 'front_delts', 'chest', 'triceps']], ['hack_squat', ['glutes']]]),
+    );
+    expect(volume.rows).toEqual([
+      { muscle: 'chest', sets: [1, 3], indirect: [0, 0] },
+      { muscle: 'triceps', sets: [0, 1], indirect: [1, 3] },
+      { muscle: 'front_delts', sets: [0, 0], indirect: [1, 3] },
+    ]);
+    expect(volume.rows.map((row) => weeklyTotal(row, 1))).toEqual([3, 2.5, 1.5]);
   });
 });
 
@@ -278,7 +299,7 @@ describe('timed sets', () => {
     // Same load: the longer hold. A heavier hold beats a longer lighter one.
     expect(stats!.trend.map((p) => [p.weightKg, p.durationSeconds, p.reps, p.e1rm])).toEqual([[0, 50, null, null], [10, 30, null, null]]);
     expect(stats!.best).toMatchObject({ weightKg: 10, durationSeconds: 30 });
-    expect(weeklySetsByMuscle(sessions, new Date('2026-11-25T12:00:00')).rows).toEqual([{ muscle: 'lower_back', sets: [0, 0, 2, 2] }]);
+    expect(weeklySetsByMuscle(sessions, new Date('2026-11-25T12:00:00')).rows).toEqual([{ muscle: 'lower_back', sets: [0, 0, 2, 2], indirect: [0, 0, 0, 0] }]);
   });
 
   it('carry their seconds into last time\'s values', () => {

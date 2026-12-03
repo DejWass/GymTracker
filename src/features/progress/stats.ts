@@ -124,32 +124,57 @@ export function startOfWeek(date: Date): Date {
 export interface WeeklyVolume {
   /** Week starts, oldest first; the last one is the current week. */
   weeks: Date[];
-  rows: Array<{ muscle: string; sets: number[] }>;
+  /** `sets`: direct sets per week. `indirect`: sets of exercises that work the muscle as a secondary one. */
+  rows: Array<{ muscle: string; sets: number[]; indirect: number[] }>;
 }
 
-/** Direct sets only: a set counts for its exercise's primary muscle and nothing else. */
-export function weeklySetsByMuscle(sessions: readonly HistorySession[], now: Date, weekCount = 4): WeeklyVolume {
+/** What a set is worth for a muscle the exercise works only as a secondary one. */
+export const INDIRECT_SET_VALUE = 0.5;
+
+/** Direct sets plus the indirect ones at their reduced value. */
+export const weeklyTotal = (row: { sets: number[]; indirect: number[] }, week: number) =>
+  (row.sets[week] ?? 0) + (row.indirect[week] ?? 0) * INDIRECT_SET_VALUE;
+
+/**
+ * A set counts in full for its exercise's primary muscle (as logged with the set). `secondary` maps
+ * an exercise id to the muscles it also works, from the catalog as it is now: those are counted
+ * separately as indirect sets. Without it the volume is direct only.
+ */
+export function weeklySetsByMuscle(
+  sessions: readonly HistorySession[],
+  now: Date,
+  weekCount = 4,
+  secondary: ReadonlyMap<string, readonly string[]> = new Map(),
+): WeeklyVolume {
   const current = startOfWeek(now);
   const weeks = Array.from({ length: weekCount }, (_, i) => {
     const week = new Date(current);
     week.setDate(week.getDate() - 7 * (weekCount - 1 - i));
     return week;
   });
-  const rows = new Map<string, number[]>();
+  const rows = new Map<string, { sets: number[]; indirect: number[] }>();
+  const rowOf = (muscle: string) => {
+    let row = rows.get(muscle);
+    if (!row) rows.set(muscle, (row = { sets: Array<number>(weekCount).fill(0), indirect: Array<number>(weekCount).fill(0) }));
+    return row;
+  };
   for (const session of sessions) {
     const index = weeks.findIndex((week) => startOfWeek(new Date(session.completedAt)).getTime() === week.getTime());
     if (index === -1) continue;
     for (const set of session.sets.filter(counts)) {
-      const row = rows.get(set.primaryMuscle) ?? Array<number>(weekCount).fill(0);
-      row[index]! += 1;
-      rows.set(set.primaryMuscle, row);
+      rowOf(set.primaryMuscle).sets[index]! += 1;
+      for (const muscle of new Set(secondary.get(set.exerciseId) ?? [])) {
+        // The primary muscle already has the whole set, whatever the catalog says now.
+        if (muscle !== set.primaryMuscle) rowOf(muscle).indirect[index]! += 1;
+      }
     }
   }
+  const last = weekCount - 1;
   return {
     weeks,
     rows: [...rows.entries()]
-      .map(([muscle, sets]) => ({ muscle, sets }))
-      .sort((a, b) => b.sets[weekCount - 1]! - a.sets[weekCount - 1]! || a.muscle.localeCompare(b.muscle)),
+      .map(([muscle, row]) => ({ muscle, ...row }))
+      .sort((a, b) => weeklyTotal(b, last) - weeklyTotal(a, last) || a.muscle.localeCompare(b.muscle)),
   };
 }
 

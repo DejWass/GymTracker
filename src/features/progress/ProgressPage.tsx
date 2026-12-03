@@ -5,8 +5,9 @@ import { Screen } from '../../ui/Screen';
 import { useUserId } from '../auth/auth-context';
 import { OfflineNote } from '../history/HistoryPage';
 import { getHistory } from '../history/repository';
+import { sessionRepository } from '../workout/session-repository';
 import { conventionLabel, muscleLabel } from '../plans/format';
-import { exerciseStats, weeklySetsByMuscle, type TrendPoint } from './stats';
+import { exerciseStats, INDIRECT_SET_VALUE, weeklySetsByMuscle, type TrendPoint } from './stats';
 
 const shortDate = new Intl.DateTimeFormat('cs-CZ', { day: 'numeric', month: 'numeric' });
 const kg = (value: number | null) => (value === null ? '–' : formatNumber(Math.round(value * 10) / 10));
@@ -93,7 +94,14 @@ function TrendChart({ name, trend, assisted, timed }: { name: string; trend: rea
 
 export function ProgressPage() {
   const userId = useUserId();
-  const history = useAsync(userId, () => getHistory(userId));
+  const history = useAsync(userId, async () => {
+    const [loaded, catalog] = await Promise.all([
+      getHistory(userId),
+      // Only adds the indirect sets; without the catalog the volume is direct only.
+      sessionRepository.getCatalog().catch(() => []),
+    ]);
+    return { ...loaded, secondary: new Map(catalog.map((c) => [c.id, c.secondaryMuscles ?? []])) };
+  });
 
   return (
     <Screen nav>
@@ -108,9 +116,10 @@ export function ProgressPage() {
 
       {history.status === 'ready' &&
         (() => {
-          const { sessions, offline } = history.data;
+          const { sessions, offline, secondary } = history.data;
           if (sessions.length === 0) return <p className="pt-8 text-center text-zinc-400">Zatím žádný dokončený trénink.</p>;
-          const volume = weeklySetsByMuscle(sessions, new Date());
+          const volume = weeklySetsByMuscle(sessions, new Date(), 4, secondary);
+          const hasIndirect = volume.rows.some((row) => row.indirect.some((n) => n > 0));
           const stats = exerciseStats(sessions);
           return (
             <>
@@ -119,7 +128,10 @@ export function ProgressPage() {
                 <h2 id="volume-heading" className="font-semibold">
                   Série za týden podle partií
                 </h2>
-                <p className="text-xs text-zinc-400">Dokončené pracovní série na hlavní partii cviku. Sloupce jsou týdny podle pondělí.</p>
+                <p className="text-xs text-zinc-400">
+                  Dokončené pracovní série na hlavní partii cviku. Sloupce jsou týdny podle pondělí.
+                  {hasIndirect && ' Číslo za plusem jsou nepřímé série: cviky, kde partie pracuje jako vedlejší, se počítají za půl série.'}
+                </p>
                 <table className="mt-2 w-full text-sm tabular-nums">
                   <thead>
                     <tr className="text-xs text-zinc-400">
@@ -140,8 +152,15 @@ export function ProgressPage() {
                           {muscleLabel(row.muscle)}
                         </th>
                         {row.sets.map((count, index) => (
-                          <td key={index} className={`py-1.5 text-right ${index === row.sets.length - 1 ? 'font-semibold' : 'text-zinc-400'}`}>
-                            {count}
+                          <td key={index} className={`py-1.5 text-right whitespace-nowrap ${index === row.sets.length - 1 ? 'font-semibold' : 'text-zinc-400'}`}>
+                            {(count > 0 || row.indirect[index] === 0) && count}
+                            {row.indirect[index]! > 0 && (
+                              <span className="font-normal text-zinc-400">
+                                <span aria-hidden>+</span>
+                                <span className="sr-only"> nepřímo </span>
+                                {formatNumber(row.indirect[index]! * INDIRECT_SET_VALUE)}
+                              </span>
+                            )}
                           </td>
                         ))}
                       </tr>

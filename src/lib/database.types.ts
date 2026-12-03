@@ -125,14 +125,14 @@ isOneToOne: false
                   ]
                 },"exercises": {
                   Row: {
-                    "created_at": string,"created_by": string | null,"id": string,"name": string,"primary_muscle": string,"tracking_type": string,"weight_convention": string
+                    "created_at": string,"created_by": string | null,"id": string,"name": string,"primary_muscle": string,"secondary_muscles": (string)[],"tracking_type": string,"weight_convention": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string | null,"id": string,"name": string,"primary_muscle": string,"tracking_type"?: string,"weight_convention": string
+                    "created_at"?: string,"created_by"?: string | null,"id": string,"name": string,"primary_muscle": string,"secondary_muscles"?: (string)[],"tracking_type"?: string,"weight_convention": string
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"name"?: string,"primary_muscle"?: string,"tracking_type"?: string,"weight_convention"?: string
+                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"name"?: string,"primary_muscle"?: string,"secondary_muscles"?: (string)[],"tracking_type"?: string,"weight_convention"?: string
                   }
                   Relationships: [
                     {

@@ -67,7 +67,7 @@ export function createSupabaseSessionRepository(client: SupabaseClient<Database>
     },
 
     async getCatalog() {
-      const { data, error } = await client.from('exercises').select('id, name, primary_muscle, weight_convention, tracking_type, created_by').order('name');
+      const { data, error } = await client.from('exercises').select('id, name, primary_muscle, weight_convention, tracking_type, secondary_muscles, created_by').order('name');
       if (error) throw error;
       return data.map((row) => ({
         id: row.id,
@@ -75,6 +75,7 @@ export function createSupabaseSessionRepository(client: SupabaseClient<Database>
         primaryMuscle: row.primary_muscle,
         weightConvention: row.weight_convention as WeightConvention,
         trackingType: row.tracking_type as TrackingType,
+        secondaryMuscles: row.secondary_muscles,
         createdBy: row.created_by,
       }));
     },

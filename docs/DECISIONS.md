@@ -66,8 +66,7 @@ Startovní `migration.sql` ze zadání se nikdy nespouštěla. Platná je
 - **Doporučení progrese** jen když poslední trénink splnil všechny předepsané série na horní
   hranici opakování s RIR aspoň na předepsaném minimu. Krok je zatím pevný
   (2,5 kg pro všechny typy zátěže včetně jednoruček, upřesněno 2026-12-02), uživatel ho nenastaví. Zapsané hodnoty nikdy nemění.
-- **Objem se počítá jen přímý** (série na hlavní partii cviku). Odhad nepřímého objemu ze
-  specifikace (násobek 0,5) není implementovaný.
+- **Objem se počítal jen přímý** (série na hlavní partii cviku) do 2026-12-03; nepřímý viz „Nepřímý objem".
 
 ## Skupiny a nastavení
 
@@ -334,6 +333,22 @@ Beze změny dat a pravidel, jen jak se to ovládá.
   `create_plan`, `rename_plan`, `activate_plan`, `delete_plan`, `active_plan_id`. Všechny jen pro
   přihlášené a jen nad vlastními plány; pomocná funkce pro kopii výchozího plánu není volatelná přes API.
 - Sdílení plánů s kamarády a plánování plánů v čase nejsou.
+
+## Nepřímý objem (2026-12-03)
+
+- **Cvik může mít vedlejší partie** (`exercises.secondary_muscles`). Série se dál celá počítá hlavní partii;
+  každé vedlejší partii se počítá jako nepřímá, za půl série. V Progresu je to v týdenní tabulce za
+  plusem („3+1,5"), přímé a nepřímé série se nesčítají do jednoho čísla.
+- **Týká se jen přehledu objemu.** Návrh progrese, minulé hodnoty, historie ani export se nemění.
+- **Vedlejší partie se berou z katalogu, jak je teď**, ne z kopie u série. Doplnění nebo oprava dat se
+  proto projeví i zpětně u už zapsaných tréninků. Hlavní partii si série nese sama jako dosud.
+- **Data plní jen migrace.** Sloupec není v právech pro zápis, appka ho jen čte; u vlastních cviků se
+  vedlejší partie zatím nezadávají. Databáze odmítne neznámou partii i hlavní partii mezi vedlejšími.
+- **Zatím je sloupec prázdný**, takže se nic nezobrazuje jinak. Data dodá David v tabulce
+  `docs/import/cviky-kontrola.csv`; `npm run db:muscles-sql` z ní udělá migraci (formát v README).
+- Stejná tabulka ukazuje u každého cviku jeho stroje, jak jsou na produkci (stav 2026-12-03, shodný
+  s `docs/import/stroje.csv`: 32 strojů, 62 vazeb; bez stroje je jen `skull_crusher`). Sloupec `stroje`
+  je jen ke čtení, import ho ignoruje; změny vazeb se zapracují zvlášť.
 
 ## Otevřené
 

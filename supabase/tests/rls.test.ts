@@ -204,6 +204,32 @@ describe('timed sets', () => {
   });
 });
 
+describe('secondary muscles', () => {
+  it('are readable by members and written only by migrations', async () => {
+    const read = await alice.client.from('exercises').select('id, secondary_muscles').eq('id', 'hack_squat').single();
+    expect(read.error).toBeNull();
+    expect(Array.isArray(read.data!.secondary_muscles)).toBe(true);
+
+    // Not in the insert or update grants, even for an own exercise.
+    const own = { id: `custom_${randomUUID()}`, name: `Press ${randomUUID().slice(0, 8)}`, primary_muscle: 'chest', weight_convention: 'per_hand', created_by: alice.id };
+    expect((await alice.client.from('exercises').insert({ ...own, secondary_muscles: ['triceps'] })).error).not.toBeNull();
+    expect((await alice.client.from('exercises').insert(own)).error).toBeNull();
+    expect((await alice.client.from('exercises').update({ secondary_muscles: ['triceps'] }).eq('id', own.id)).error).not.toBeNull();
+    expect((await alice.client.from('exercises').select('secondary_muscles').eq('id', own.id).single()).data).toEqual({ secondary_muscles: [] });
+    expect((await anonClient().from('exercises').select('secondary_muscles').limit(1)).data ?? []).toEqual([]);
+
+    // The table refuses an unknown muscle and the exercise's own primary one.
+    await withDb(async (db) => {
+      await expect(db.query("update public.exercises set secondary_muscles = array['knees'] where id = $1", [own.id])).rejects.toThrow(/exercises_secondary_muscles_check/);
+      await expect(db.query("update public.exercises set secondary_muscles = array['chest'] where id = $1", [own.id])).rejects.toThrow(/exercises_secondary_muscles_check/);
+      await db.query("update public.exercises set secondary_muscles = array['triceps', 'front_delts'] where id = $1", [own.id]);
+    });
+    expect((await bob.client.from('exercises').select('secondary_muscles').eq('id', own.id).single()).data).toEqual({ secondary_muscles: ['triceps', 'front_delts'] });
+    // A member can still not move the primary muscle onto a secondary one.
+    expect((await alice.client.from('exercises').update({ primary_muscle: 'triceps' }).eq('id', own.id)).error).not.toBeNull();
+  });
+});
+
 describe('plan editing', () => {
   const exercise = (id: string, over: Record<string, unknown> = {}) => ({
     exercise_id: id, sets: 3, reps_min: 8, reps_max: 12, rir_min: 1, rir_max: 2, rest_seconds: 120, superset_key: null, ...over,

@@ -90,6 +90,8 @@ export interface CatalogExercise {
   primaryMuscle: string;
   weightConvention: WeightConvention;
   trackingType?: TrackingType;
+  /** Muscles the exercise also works; each gets half a set in the weekly volume. */
+  secondaryMuscles?: string[];
   /** Member who added it; null or missing for a built-in exercise. */
   createdBy?: string | null;
 }

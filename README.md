@@ -70,6 +70,29 @@ nejdřív přidej v appce (Nastavení → Cviky), nebo ho do tabulky nedávej.
 Takto nahrané stroje a vazby nemají autora, takže je z appky nikdo nepřejmenuje ani nesmaže; opravují
 se úpravou tabulky a novou migrací.
 
+### Vedlejší partie cviků
+
+Pro nepřímý týdenní objem (vedlejší partie se počítá za půl série). Tabulka je `docs/import/cviky-kontrola.csv`:
+jeden cvik na řádek, sloupec `id` a sloupec `vedlejsi` s partiemi oddělenými svislítkem. Ostatní sloupce
+(název, hlavní partie, stroje) jsou jen pro orientaci a import je ignoruje; jen podle `partie` zkontroluje,
+že hlavní partie není mezi vedlejšími.
+
+Partie jde psát klíčem nebo česky: `chest` prsa, `upper_back` horní záda, `lower_back` spodní záda,
+`lats` latissimy, `front_delts` přední delty, `lateral_delts` boční delty, `rear_delts` zadní delty,
+`biceps`, `triceps`, `quadriceps` kvadricepsy, `hamstrings` hamstringy, `glutes` hýždě,
+`adductors` adduktory, `calves` lýtka, `abs` břicho.
+
+Příklad řádku: `incline_db_press;Low Incline Dumbbell Press;chest;per_hand;reps;triceps|front_delts;Adjustable Incline Bench`
+
+```bash
+npm run db:muscles-sql -- docs/import/cviky-kontrola.csv               # jen vypíše SQL ke kontrole
+npm run db:muscles-sql -- docs/import/cviky-kontrola.csv --migration   # zapíše migraci do supabase/migrations
+npx supabase migration up                                              # lokálně; na ostrou databázi `db push --remote`
+```
+
+Prázdné `vedlejsi` cviku vedlejší partie smaže, cvik, který v tabulce není, zůstane beze změny. Neznámý
+cvik nebo partie zastaví celý import.
+
 ## Nasazení
 
 Nic z toho neproběhne samo. Do produkce se nasazuje jen vědomě.
