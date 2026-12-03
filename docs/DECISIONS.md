@@ -197,8 +197,7 @@ Beze změny dat a pravidel, jen jak se to ovládá.
   cviky ve dni (přidat z katalogu, odebrat, pořadí), předpis (série, opakování, RIR, pauza), superset.
 - **Ukládá se celý naráz** přes `save_plan`: buď se uloží všechno, nebo nic. Funkce běží s právy
   volajícího, takže na cizí plán nedosáhne; čísla hlídají omezení tabulek.
-- **Jeden plán na člena.** Víc plánů a jednorázový trénink mimo plán nejsou; David o nich zatím
-  nerozhodl. Vlastní cviky přibyly, viz níže.
+- **Jeden plán na člena.** Víc plánů není; jednorázový trénink přibyl 2026-12-03, viz „Volný trénink". Vlastní cviky přibyly, viz níže.
 - **Dny se střídají podle pořadí a rozlišují názvem**, proto musí být názvy v plánu jedinečné
   (index `workout_plan_days_label_key`). Nejvýš 14 dnů a 30 cviků na den.
 - **Superset** je vazba cviku na ten pod ním. První z dvojice nemá vlastní pauzu.
@@ -285,6 +284,25 @@ Beze změny dat a pravidel, jen jak se to ovládá.
 - **Offline:** seznam strojů s vazbami a oblíbenými se ukládá do telefonu při každém načtení Přehledu
   a při startu tréninku. Bez připojení se použije uložený; když v telefonu ještě není, trénink se
   založí bez předvyplněných strojů.
+
+## Volný trénink a cvik navíc (2026-12-03)
+
+- **Volný trénink** (Přehled → Volný trénink) je trénink mimo plán. Začíná prázdný, bez připojení
+  a hned; cviky se přidávají až při cvičení. Plán nemění.
+- **„Přidat cvik" je v každém tréninku**, i v tom z plánu, a platí jen pro ten jeden trénink. Cvik se
+  vybírá ze společného katalogu (hledání, nový vlastní cvik) a přidá se na konec. Nejvýš 30 cviků.
+- **Předpis přidaného cviku:** je-li cvik v plánu, vezme se odtud (první výskyt; bez vlastní pauzy
+  v supersetu dostane 2 minuty). Jinak stejný výchozí jako v editoru plánu: 3 série, 8–12 opakování,
+  RIR 1–2, pauza 2 minuty; u výdrže 30–60 s.
+- **Přidaný cvik začíná jako každý jiný:** minulé hodnoty, návrh progrese a stroj podle pravidla pro
+  automatický výběr. Seznam cviků se bez připojení bere z telefonu.
+- **Bez změny databáze.** Volný trénink se ukládá pod vyhrazeným názvem dne „Volný"; den plánu se tak
+  jmenovat nesmí (hlídá editor plánu, ne databáze). V appce se píše „Volný trénink".
+- **Střídání dnů se řídí posledním dokončeným tréninkem, jehož den je v plánu.** Volný trénink ho
+  neposouvá. Stejně tak trénink dne, který byl mezitím přejmenován nebo smazán: dřív po něm pořadí
+  spadlo zpět na první den. Hledá se v historii uložené v telefonu (posledních 60 tréninků).
+- Volný trénink se počítá do Historie, Progresu i týdenního objemu a ve Skupině je vidět jako každý
+  jiný. Uložit ho jako šablonu nebo den plánu nejde; víc plánů dál není.
 
 ## Otevřené
 

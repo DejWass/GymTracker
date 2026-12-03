@@ -1,3 +1,4 @@
+import { isFreeLabel } from '../workout/labels';
 import { useState } from 'react';
 import type { OutboxEntry, SaveFailure } from './types';
 import { discardEntry, retryEntry, syncEngine, useOutbox } from './sync';
@@ -46,7 +47,10 @@ export function SyncStatus({ userId }: { userId: string }) {
       {failed.map((entry) => (
         <div key={entry.sessionId} role="alert" className="space-y-2 rounded-xl border border-red-500/40 bg-red-500/10 px-3 py-2">
           <p className="text-sm text-red-100">
-            {entry.op.kind === 'delete' ? 'Smazání tréninku' : 'Trénink'} {entry.dayLabel} se nepodařilo{' '}
+            {isFreeLabel(entry.dayLabel)
+              ? entry.op.kind === 'delete' ? 'Smazání volného tréninku' : 'Volný trénink'
+              : `${entry.op.kind === 'delete' ? 'Smazání tréninku' : 'Trénink'} ${entry.dayLabel}`}{' '}
+            se nepodařilo{' '}
             {entry.op.kind === 'delete' ? 'provést na serveru' : 'uložit na server'}. {failureText[entry.failure ?? 'unknown']}
             {entry.op.kind === 'save' && ' Data zůstávají v telefonu.'}
           </p>

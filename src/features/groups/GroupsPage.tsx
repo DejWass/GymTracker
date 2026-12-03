@@ -1,3 +1,4 @@
+import { workoutTitle } from '../workout/labels';
 import { useState, type FormEvent } from 'react';
 import { useAsync } from '../../lib/use-async';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
@@ -116,7 +117,7 @@ export function GroupsPage() {
                             <span>
                               <span className="font-medium">{item.memberName}</span>
                               <span className="block text-xs text-zinc-400">
-                                Trénink {item.dayLabel} · {dateFormat.format(new Date(item.completedAt))}
+                                {workoutTitle(item.dayLabel)} · {dateFormat.format(new Date(item.completedAt))}
                               </span>
                             </span>
                             <span className="shrink-0 text-sm text-zinc-300 tabular-nums">

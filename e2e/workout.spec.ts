@@ -465,6 +465,75 @@ test('machines: shared list, favourites first, previous values and progress per 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
+test('free workout: starts empty, exercises are added while training, the plan rotation is left alone', async ({ page }) => {
+  await signUp(page);
+
+  // A planned workout first, with one exercise added on top for today only.
+  await page.getByRole('button', { name: 'Začít trénink A' }).click();
+  await expect(page.getByTestId('progress')).toHaveText('Hotovo 0 z 30 sérií');
+  await page.getByRole('button', { name: 'Přidat cvik' }).click();
+  let catalog = page.getByRole('dialog');
+  await catalog.getByLabel('Hledat cvik').fill('Leg Press');
+  await catalog.getByRole('button', { name: 'Leg Press', exact: true }).click();
+  const legPress = page.getByRole('region', { name: 'Leg Press' });
+  await expect(page.getByTestId('progress')).toHaveText('Hotovo 0 z 33 sérií');
+  // Not in the plan: the default prescription.
+  await expect(legPress).toContainText('3 × 8–12');
+  await legPress.getByLabel('Váha, série 1').fill('150');
+  await legPress.getByLabel('Opakování, série 1').fill('10');
+  await legPress.getByRole('button', { name: 'Hotovo, série 1' }).click();
+  await finish(page);
+  await expect(page.getByTestId('next-day')).toHaveText('Trénink B');
+
+  // The free workout starts with nothing in it and cannot be finished empty.
+  await page.getByRole('button', { name: 'Volný trénink' }).click();
+  await expect(page.getByRole('heading', { name: 'Volný trénink' })).toBeVisible();
+  await expect(page.getByTestId('progress')).toHaveText('Hotovo 0 z 0 sérií');
+  await expect(page.getByText('Volný trénink je zatím prázdný. Přidej první cvik.')).toBeVisible();
+  await expect(page.getByText('Zatím žádný cvik')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Dokončit trénink' })).toBeDisabled();
+
+  // Leg Press comes with the numbers from the planned workout.
+  await page.getByRole('button', { name: 'Přidat cvik' }).click();
+  catalog = page.getByRole('dialog');
+  await catalog.getByLabel('Hledat cvik').fill('Leg Press');
+  await catalog.getByRole('button', { name: 'Leg Press', exact: true }).click();
+  await expect(legPress.getByTestId('previous')).toContainText('150 kg × 10');
+  await expect(legPress.getByLabel('Váha, série 1')).toHaveAttribute('placeholder', '150');
+  // An exercise from the plan keeps its prescription from there.
+  await page.getByRole('button', { name: 'Přidat cvik' }).click();
+  await catalog.getByLabel('Hledat cvik').fill('Hack Squat');
+  await catalog.getByRole('button', { name: 'Hack Squat', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Hack Squat' })).toContainText('3 × 8–12');
+  await expect(page.getByTestId('progress')).toHaveText('Hotovo 0 z 6 sérií');
+
+  // The draft survives a reload and the overview offers to continue it.
+  await expect(page.getByTestId('progress')).toHaveAttribute('data-saved', 'true');
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Volný trénink' })).toBeVisible();
+  await page.getByRole('button', { name: 'Přehled' }).click();
+  await expect(page.getByRole('button', { name: 'Volný trénink' })).toHaveCount(0);
+  await page.getByRole('button', { name: /^Pokračovat ve volném tréninku/ }).click();
+
+  await open(legPress);
+  await legPress.getByLabel('Váha, série 1').fill('155');
+  await legPress.getByLabel('Opakování, série 1').fill('8');
+  await legPress.getByRole('button', { name: 'Hotovo, série 1' }).click();
+  await finish(page);
+
+  // The rotation carries on where the plan left off, and history names the workout.
+  await expect(page.getByTestId('next-day')).toHaveText('Trénink B');
+  await expect(page.getByText(/^Naposledy: volný trénink/)).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Synchronizace' })).toHaveCount(0, { timeout: 15_000 });
+  await page.reload();
+  await expect(page.getByTestId('next-day')).toHaveText('Trénink B');
+  await page.getByRole('link', { name: 'Historie' }).click();
+  const sessions = page.getByRole('list', { name: 'Tréninky' }).getByRole('listitem');
+  await expect(sessions.first()).toContainText('Volný trénink');
+  await expect(sessions.first()).toContainText('1 z 6 sérií');
+  await expect(sessions.nth(1)).toContainText('Trénink A');
+});
+
 test('build an own plan: days, exercises, prescription and superset; reset to the default', async ({ page }) => {
   await signUp(page);
   await page.getByRole('link', { name: 'Upravit plán' }).click();

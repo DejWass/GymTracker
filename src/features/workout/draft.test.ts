@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PlanDay, PlanExercise } from '../plans/types';
 import {
-  addDropSet, addSet, canComplete, exerciseBlocks, finishExercise, moveExercise, reopenExercise, toggleDropSet, canPostpone, clearTimer, completedSetCount, createDraft, extendTimer, previousFor, remainingSeconds,
+  addDropSet, addExercise, addSet, MAX_EXERCISES, targetFor, canComplete, exerciseBlocks, finishExercise, moveExercise, reopenExercise, toggleDropSet, canPostpone, clearTimer, completedSetCount, createDraft, extendTimer, previousFor, remainingSeconds,
   postponeExercise, remainingSetCount, removeSet, setAssisted, setEquipment, setPrevious, substituteExercise, toggleSetCompleted, toggleSkipped, toSessionPayload,
   updateSet,
 } from './draft';
@@ -467,3 +467,46 @@ describe('holds', () => {
     expect(setPrevious(draft, key, negative, null).exercises[0]!.assisted).toBe(false);
   });
 });
+
+describe('adding an exercise during the workout', () => {
+  const legPress = { id: 'leg_press', name: 'Leg Press', primaryMuscle: 'quadriceps', weightConvention: 'machine' as const };
+  const hold = { id: 'back_extension_hold', name: 'Hold', primaryMuscle: 'lower_back', weightConvention: 'added_load' as const, trackingType: 'duration' as const };
+  let n = 0;
+  const newId = () => `added-${++n}`;
+
+  it('takes the prescription from the plan, otherwise the default', () => {
+    expect(targetFor([day], { id: 'hack_squat' })).toEqual({ sets: 3, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 3, restSeconds: 180 });
+    // The first half of a superset has no rest in the plan; alone it gets one.
+    expect(targetFor([day], { id: 'lateral_raise' }).restSeconds).toBe(120);
+    expect(targetFor([day], legPress)).toEqual({ sets: 3, repsMin: 8, repsMax: 12, rirMin: 1, rirMax: 2, restSeconds: 120 });
+    expect(targetFor([], hold)).toMatchObject({ sets: 3, repsMin: 30, repsMax: 60 });
+  });
+
+  it('appends it with empty sets, last time\'s numbers and the machine, for this workout only', () => {
+    const empty = createDraft({ id: 's', userId: 'u', day: { id: 'free', label: 'Volný', position: 0, exercises: [] }, startedAt: '2026-12-01T10:00:00.000Z', previous: new Map(), newId });
+    expect(empty.exercises).toEqual([]);
+    expect(remainingSetCount(empty)).toBe(0);
+
+    const previous: PreviousSet[] = [{ weightKg: 150, reps: 10, rir: 2 }];
+    let draft = addExercise(empty, { key: 'k1', exercise: legPress, target: targetFor([], legPress), previous, suggestion: { kind: 'increase', byKg: 2.5 }, defaultEquipment: { id: 'eq-press', name: 'Leg Press 45' }, newId });
+    draft = addExercise(draft, { key: 'k2', exercise: hold, target: targetFor([], hold), previous: [], newId });
+    expect(draft.exercises.map((e) => [e.key, e.name, e.sets.length, e.supersetKey, e.substitutedFrom])).toEqual([['k1', 'Leg Press', 3, null, null], ['k2', 'Hold', 3, null, null]]);
+    expect(draft.exercises[0]).toMatchObject({ equipment: 'Leg Press 45', equipmentId: 'eq-press', suggestion: { kind: 'increase', byKg: 2.5 }, skipped: false });
+    expect(previousFor(draft.exercises[0]!, draft.exercises[0]!.sets[0]!.id)).toMatchObject({ weightKg: 150, reps: 10 });
+    expect(draft.exercises[1]).toMatchObject({ trackingType: 'duration', assisted: false, suggestion: null });
+
+    // Logged and saved like any planned exercise.
+    draft = toggleSetCompleted(draft, 'k1', draft.exercises[0]!.sets[0]!.id, NOW);
+    const payload = toSessionPayload(draft, '2026-12-01T11:00:00.000Z', 'm');
+    expect(payload.day_label).toBe('Volný');
+    expect(payload.sets[0]).toMatchObject({ exercise_id: 'leg_press', exercise_position: 1, weight_kg: 150, reps: 10, completed: true, equipment_id: 'eq-press' });
+    expect(payload.sets[3]).toMatchObject({ exercise_id: 'back_extension_hold', exercise_position: 2, tracking_type: 'duration' });
+  });
+
+  it('stops at the limit of exercises', () => {
+    let draft = build();
+    for (let i = 0; i < MAX_EXERCISES + 5; i++) draft = addExercise(draft, { key: `x${i}`, exercise: legPress, target: targetFor([], legPress), previous: [], newId });
+    expect(draft.exercises.length).toBe(MAX_EXERCISES);
+  });
+});
+

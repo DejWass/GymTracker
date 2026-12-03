@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { nextDayLabel } from './next-day';
+import { FREE_LABEL, dayBadge, isFreeLabel, workoutName, workoutTitle } from './labels';
+import { lastPlannedLabel, nextDayLabel } from './next-day';
 
 describe('nextDayLabel', () => {
   const days = ['A', 'B', 'C'];
@@ -21,5 +22,37 @@ describe('nextDayLabel', () => {
   it('handles a single-day and an empty plan', () => {
     expect(nextDayLabel(['A'], 'A')).toBe('A');
     expect(nextDayLabel([], 'A')).toBeNull();
+  });
+});
+
+describe('lastPlannedLabel', () => {
+  const days = ['A', 'B', 'C'];
+  const done = (dayLabel: string, day: number) => ({ dayLabel, completedAt: `2026-12-${String(day).padStart(2, '0')}T10:00:00.000Z` });
+
+  it('a workout outside the plan does not move the rotation', () => {
+    const last = lastPlannedLabel(days, [done('A', 1), done(FREE_LABEL, 3)]);
+    expect(last).toBe('A');
+    expect(nextDayLabel(days, last)).toBe('B');
+  });
+
+  it('takes the newest workout of a day still in the plan, wherever it comes from', () => {
+    // The last one known to the phone may be newer than the loaded history, or missing.
+    expect(lastPlannedLabel(days, [done('A', 1), done('B', 2), done('Starý den', 4), null])).toBe('B');
+    expect(lastPlannedLabel(days, [done('A', 1), done('C', 5), undefined])).toBe('C');
+    expect(lastPlannedLabel(days, [{ dayLabel: 'B', completedAt: null }])).toBeNull();
+    expect(lastPlannedLabel(days, [])).toBeNull();
+  });
+});
+
+describe('labels', () => {
+  it('names a workout outside the plan differently from a plan day', () => {
+    expect(workoutTitle('A')).toBe('Trénink A');
+    expect(workoutTitle(FREE_LABEL)).toBe('Volný trénink');
+    expect(workoutName('B')).toBe('trénink B');
+    expect(workoutName(FREE_LABEL)).toBe('volný trénink');
+    expect(dayBadge('A')).toBe('A');
+    expect(dayBadge(FREE_LABEL)).toBe('V');
+    expect(isFreeLabel(' volný ')).toBe(true);
+    expect(isFreeLabel('Volný den')).toBe(false);
   });
 });

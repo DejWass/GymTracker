@@ -1,4 +1,4 @@
-import { ChevronRight, Dumbbell, Pencil, Play, SlidersHorizontal } from 'lucide-react';
+import { ChevronRight, Dumbbell, Pencil, Play, Shuffle, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useAsync } from '../../lib/use-async';
@@ -16,9 +16,10 @@ import { listEquipment } from '../equipment/repository';
 import { getHistory } from '../history/repository';
 import { lastSetsByExercise } from '../progress/stats';
 import { formatPreviousSets } from '../workout/format';
-import { nextDayLabel } from '../workout/next-day';
+import { isFreeLabel, workoutName } from '../workout/labels';
+import { lastPlannedLabel, nextDayLabel } from '../workout/next-day';
 import { sessionRepository } from '../workout/session-repository';
-import { startWorkout } from '../workout/start-workout';
+import { startFreeWorkout, startWorkout } from '../workout/start-workout';
 import { StartOptions } from '../workout/StartOptions';
 import type { StartAdjustment } from '../workout/draft';
 import type { CatalogExercise } from '../workout/types';
@@ -63,6 +64,19 @@ export function DashboardPage() {
     }
   }
 
+  async function startFree() {
+    setStarting(true);
+    setStartError(null);
+    try {
+      await startFreeWorkout({ userId, store: draftStore });
+      navigate('/trenink');
+    } catch (error) {
+      console.error(error);
+      setStartError('Trénink se nepodařilo založit v telefonu. Zkus to znovu.');
+      setStarting(false);
+    }
+  }
+
   const data = useAsync(userId, async () => {
     // Kept in the phone so a workout started without a connection can still fill in the machines.
     void listEquipment(userId).catch(() => undefined);
@@ -72,7 +86,7 @@ export function DashboardPage() {
       // Only decorates the list with last time's numbers; the dashboard works without it.
       getHistory(userId).catch(() => ({ sessions: [], offline: true })),
     ]);
-    return { plan, last, lastSets: lastSetsByExercise(history.sessions) };
+    return { plan, last, sessions: history.sessions, lastSets: lastSetsByExercise(history.sessions) };
   });
 
   // A workout leaving the queue has just reached the server. What was loaded in between may have
@@ -119,8 +133,10 @@ export function DashboardPage() {
       {data.status === 'ready' &&
         data.data.plan &&
         (() => {
-          const { plan, last, lastSets } = data.data;
-          const next = nextDayLabel(plan.days.map((d) => d.label), last?.dayLabel ?? null);
+          const { plan, last, sessions, lastSets } = data.data;
+          const labels = plan.days.map((d) => d.label);
+          // A workout outside the plan does not move the rotation.
+          const next = nextDayLabel(labels, lastPlannedLabel(labels, [...sessions, last]));
           const shown = plan.days.find((d) => d.label === (chosenLabel ?? next)) ?? plan.days[0];
           const resuming = draft.status === 'ready' && !!draft.data;
 
@@ -135,7 +151,7 @@ export function DashboardPage() {
                 </p>
                 <p className="text-sm text-zinc-400">
                   {last?.completedAt
-                    ? `Naposledy: trénink ${last.dayLabel}, ${dateFormat.format(new Date(last.completedAt))}`
+                    ? `Naposledy: ${workoutName(last.dayLabel)}, ${dateFormat.format(new Date(last.completedAt))}`
                     : 'Zatím žádný dokončený trénink.'}
                 </p>
               </section>
@@ -163,10 +179,23 @@ export function DashboardPage() {
 
               {shown && <DayExercises day={shown} lastSets={lastSets} />}
 
-              <Link to="/plan" className="mx-auto mt-1 flex min-h-11 w-fit items-center gap-2 rounded-lg px-3 text-sm text-zinc-300 active:bg-zinc-800">
-                <Pencil aria-hidden className="size-4" />
-                Upravit plán
-              </Link>
+              <div className="mt-1 flex flex-wrap items-center justify-center gap-x-2">
+                <Link to="/plan" className="flex min-h-11 w-fit items-center gap-2 rounded-lg px-3 text-sm text-zinc-300 active:bg-zinc-800">
+                  <Pencil aria-hidden className="size-4" />
+                  Upravit plán
+                </Link>
+                {!resuming && (
+                  <button
+                    type="button"
+                    disabled={starting || draft.status !== 'ready'}
+                    onClick={() => void startFree()}
+                    className="flex min-h-11 w-fit items-center gap-2 rounded-lg px-3 text-sm text-zinc-300 active:bg-zinc-800 disabled:opacity-50"
+                  >
+                    <Shuffle aria-hidden className="size-4" />
+                    Volný trénink
+                  </button>
+                )}
+              </div>
 
               {/* The start button sits above the tab bar, under the thumb, and never scrolls away. */}
               <div className="h-20" />
@@ -175,7 +204,7 @@ export function DashboardPage() {
                   <ErrorNote>{startError}</ErrorNote>
                   {draft.status === 'ready' && draft.data ? (
                     <Button onClick={() => navigate('/trenink')} className="flex min-h-14 items-center justify-center gap-2">
-                      Pokračovat v tréninku {draft.data.dayLabel} ({completedSetCount(draft.data)} z{' '}
+                      {isFreeLabel(draft.data.dayLabel) ? 'Pokračovat ve volném tréninku' : `Pokračovat v tréninku ${draft.data.dayLabel}`} ({completedSetCount(draft.data)} z{' '}
                       {completedSetCount(draft.data) + remainingSetCount(draft.data)} sérií)
                       <ChevronRight aria-hidden className="size-5 shrink-0" />
                     </Button>

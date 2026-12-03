@@ -120,6 +120,8 @@ describe('plan editing', () => {
     expect(planProblem([])).toMatch(/aspoň jeden den/);
     expect(planProblem(renameDay(days, days[1]!.key, ' a '))).toMatch(/jmenují stejně/);
     expect(planProblem(renameDay(days, days[1]!.key, '  '))).toMatch(/název/);
+    // The name of a workout outside the plan cannot be a plan day.
+    expect(planProblem(renameDay(days, days[1]!.key, ' volný '))).toMatch(/vyhrazený/);
     expect(planProblem(addDay(days, 'x'))).toBe('Den C nemá žádný cvik.');
   });
 });

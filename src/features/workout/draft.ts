@@ -1,4 +1,4 @@
-import type { PlanDay, TrackingType } from '../plans/types';
+import type { PlanDay, PlanExercise, TrackingType } from '../plans/types';
 import type { Suggestion } from '../progress/stats';
 import type {
   CatalogExercise,
@@ -8,6 +8,7 @@ import type {
   PreviousSet,
   RestTimer,
   SessionPayload,
+  SetTarget,
 } from './types';
 
 // Pure functions over an immutable draft. IDs and time come from the caller.
@@ -110,6 +111,70 @@ export function createDraft(input: {
       };
     }),
   };
+}
+
+/** No more exercises than a plan day may hold. */
+export const MAX_EXERCISES = 30;
+
+const DEFAULT_REST_SECONDS = 120;
+
+/**
+ * Prescription for an exercise added during a workout: the one from the plan when the exercise is in
+ * it (first occurrence), otherwise the same default the plan editor starts with.
+ */
+export function targetFor(days: readonly PlanDay[], exercise: Pick<CatalogExercise, 'id' | 'trackingType'>): SetTarget {
+  const trackingType = exercise.trackingType ?? 'reps';
+  let planned: PlanExercise | undefined;
+  for (const day of days) {
+    planned = day.exercises.find((e) => e.exerciseId === exercise.id && (e.trackingType ?? 'reps') === trackingType);
+    if (planned) break;
+  }
+  if (!planned) return { sets: 3, ...defaultRange(trackingType), rirMin: 1, rirMax: 2, restSeconds: DEFAULT_REST_SECONDS };
+  return {
+    sets: planned.sets,
+    repsMin: planned.repsMin,
+    repsMax: planned.repsMax,
+    rirMin: planned.rirMin,
+    rirMax: planned.rirMax,
+    // The first half of a superset has no rest of its own; on its own the exercise needs one.
+    restSeconds: planned.restSeconds > 0 ? planned.restSeconds : DEFAULT_REST_SECONDS,
+  };
+}
+
+/** Adds an exercise at the end, for this workout only. The plan is not touched. */
+export function addExercise(
+  draft: DraftSession,
+  input: {
+    key: string;
+    exercise: CatalogExercise;
+    target: SetTarget;
+    previous: PreviousSet[];
+    suggestion?: Suggestion | null;
+    defaultEquipment?: ChosenEquipment | null;
+    newId: NewId;
+  },
+): DraftSession {
+  if (draft.exercises.length >= MAX_EXERCISES) return draft;
+  const { exercise, previous } = input;
+  const trackingType = exercise.trackingType ?? 'reps';
+  const added: DraftExercise = {
+    key: input.key,
+    exerciseId: exercise.id,
+    name: exercise.name,
+    primaryMuscle: exercise.primaryMuscle,
+    weightConvention: exercise.weightConvention,
+    trackingType,
+    target: input.target,
+    supersetKey: null,
+    skipped: false,
+    assisted: canBeAssisted({ weightConvention: exercise.weightConvention, trackingType }) && isAssisted(previous),
+    substitutedFrom: null,
+    ...startingEquipment(previous, input.defaultEquipment),
+    previous,
+    suggestion: input.suggestion ?? null,
+    sets: Array.from({ length: input.target.sets }, () => emptySet(input.newId())),
+  };
+  return { ...draft, exercises: [...draft.exercises, added] };
 }
 
 function mapExercise(draft: DraftSession, key: string, fn: (e: DraftExercise) => DraftExercise): DraftSession {

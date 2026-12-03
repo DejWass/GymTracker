@@ -1,3 +1,4 @@
+import { workoutTitle } from '../workout/labels';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { formatNumber, parseDecimal, parseInteger } from '../../lib/numbers';
@@ -80,7 +81,7 @@ function SessionEditor({ userId, original, others }: { userId: string; original:
           <ChevronLeft aria-hidden className="size-5" />
           Historie
         </Link>
-        <h1 className="text-2xl font-bold">Trénink {session.dayLabel}</h1>
+        <h1 className="text-2xl font-bold">{workoutTitle(session.dayLabel)}</h1>
         <p className="text-sm text-zinc-400 first-letter:uppercase">{dateFormat.format(new Date(session.completedAt))}</p>
       </header>
 

@@ -1,15 +1,15 @@
-import { ChevronLeft } from 'lucide-react';
+import { ChevronLeft, Plus } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router';
 import { parseDecimal } from '../../lib/numbers';
 import { useAsync } from '../../lib/use-async';
 import { NumberInput } from '../../ui/NumberInput';
-import { ConfirmDialog } from '../../ui/ConfirmDialog';
+import { ConfirmDialog, Sheet } from '../../ui/ConfirmDialog';
 import { Button, ErrorNote } from '../../ui/controls';
 import { Screen } from '../../ui/Screen';
 import { useUserId } from '../auth/auth-context';
 import {
-  addDropSet, addSet, canPostpone, clearTimer, completedSetCount, extendTimer, postponeExercise, remainingSetCount, removeSet, setAssisted, setBodyweight, setEquipment, setPrevious, exerciseBlocks, type ChosenEquipment, finishExercise, moveExercise, reopenExercise, toggleDropSet, substituteExercise,
+  addDropSet, addExercise, addSet, MAX_EXERCISES, targetFor, canPostpone, clearTimer, completedSetCount, extendTimer, postponeExercise, remainingSetCount, removeSet, setAssisted, setBodyweight, setEquipment, setPrevious, exerciseBlocks, type ChosenEquipment, finishExercise, moveExercise, reopenExercise, toggleDropSet, substituteExercise,
   toggleSetCompleted, toggleSkipped, updateSet,
 } from './draft';
 import { draftStore } from './draft-store';
@@ -17,10 +17,13 @@ import { ExerciseCard } from './ExerciseCard';
 import { RestTimerBar } from './RestTimerBar';
 import { getHistory } from '../history/repository';
 import { defaultEquipment } from '../equipment/order';
+import { CatalogPicker } from '../exercises/CatalogPicker';
+import { planRepository } from '../plans/repository';
 import { rememberedEquipment } from '../equipment/repository';
 import { baselineOn } from '../progress/stats';
 import { syncEngine } from '../sync/sync';
 import { finishWorkout } from './finish-workout';
+import { isFreeLabel, workoutTitle } from './labels';
 import { sessionRepository } from './session-repository';
 import { loadStartingPoint } from './start-workout';
 import type { CatalogExercise, DraftExercise, DraftSession } from './types';
@@ -76,6 +79,7 @@ function Workout({ initial }: { initial: DraftSession }) {
   const [storageError, setStorageError] = useState(false);
   const [substituting, setSubstituting] = useState<string | null>(null);
   const [catalog, setCatalog] = useState<{ items: CatalogExercise[] | null; failed: boolean }>({ items: null, failed: false });
+  const [adding, setAdding] = useState(false);
   const closed = useRef(false);
   // Which exercise is unfolded. Only a matter of display: nothing about it is stored.
   const [openKey, setOpenKey] = useState<string | null>(() => nextWithOpenSets(initial.exercises, null)?.key ?? null);
@@ -142,14 +146,43 @@ function Workout({ initial }: { initial: DraftSession }) {
     if (partner && partner.key !== exerciseKey) setOpenKey(partner.key);
   }
 
-  function openSubstitution(exerciseKey: string) {
-    setSubstituting((current) => (current === exerciseKey ? null : exerciseKey));
+  function loadCatalog() {
     if (catalog.items) return;
     setCatalog({ items: null, failed: false });
     sessionRepository.getCatalog().then(
       (items) => setCatalog({ items, failed: false }),
       () => setCatalog({ items: null, failed: true }),
     );
+  }
+
+  function openSubstitution(exerciseKey: string) {
+    setSubstituting((current) => (current === exerciseKey ? null : exerciseKey));
+    loadCatalog();
+  }
+
+  /**
+   * One more exercise for this workout only. It starts like any other: last time's numbers, the hint
+   * and the machine; the prescription comes from the plan when the exercise is in it.
+   */
+  async function add(exercise: CatalogExercise) {
+    setAdding(false);
+    const [start, plan] = await Promise.all([
+      loadStartingPoint(draft.userId, sessionRepository, [{ exerciseId: exercise.id, weightConvention: exercise.weightConvention }]),
+      planRepository.getPlan(draft.userId).catch(() => null),
+    ]);
+    const key = crypto.randomUUID();
+    change((d) =>
+      addExercise(d, {
+        key,
+        exercise,
+        target: targetFor(plan?.days ?? [], exercise),
+        previous: start.previous.get(exercise.id) ?? [],
+        suggestion: start.suggestions.get(exercise.id) ?? null,
+        defaultEquipment: start.defaultEquipment.get(exercise.id),
+        newId: () => crypto.randomUUID(),
+      }),
+    );
+    open(key);
   }
 
   async function substitute(exerciseKey: string, exerciseId: string) {
@@ -233,7 +266,7 @@ function Workout({ initial }: { initial: DraftSession }) {
           </p>
         </div>
         <div className="flex items-baseline gap-2">
-          <h1 className="text-2xl font-bold">Trénink {draft.dayLabel}</h1>
+          <h1 className="text-2xl font-bold">{workoutTitle(draft.dayLabel)}</h1>
           <p className="text-sm text-zinc-400">{weekday.format(new Date(draft.startedAt))}</p>
         </div>
         <div
@@ -326,6 +359,50 @@ function Workout({ initial }: { initial: DraftSession }) {
           );
         })}
 
+        {draft.exercises.length === 0 && (
+          <p className="px-1 py-3 text-sm text-zinc-400">
+            {isFreeLabel(draft.dayLabel) ? 'Volný trénink je zatím prázdný. Přidej první cvik.' : 'V tréninku není žádný cvik.'}
+          </p>
+        )}
+
+        {draft.exercises.length < MAX_EXERCISES && (
+          <button
+            type="button"
+            onClick={() => {
+              setAdding(true);
+              loadCatalog();
+            }}
+            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-700 text-sm font-semibold text-zinc-200 active:bg-zinc-800"
+          >
+            <Plus aria-hidden className="size-4" />
+            Přidat cvik
+          </button>
+        )}
+
+        {adding && (
+          <Sheet tall label="Přidat cvik" onClose={() => setAdding(false)}>
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="font-semibold">Přidat cvik do tréninku</h2>
+              <button type="button" className="min-h-11 px-2 text-sm text-zinc-300" onClick={() => setAdding(false)}>
+                Zavřít
+              </button>
+            </div>
+            {catalog.items ? (
+              <CatalogPicker
+                catalog={catalog.items}
+                onCreated={(exercise) => setCatalog((c) => ({ ...c, items: [...(c.items ?? []), exercise] }))}
+                onPick={(exercise) => void add(exercise)}
+              />
+            ) : catalog.failed ? (
+              <ErrorNote>Katalog cviků se nepodařilo načíst. Zkontroluj připojení.</ErrorNote>
+            ) : (
+              <p role="status" className="py-3 text-sm text-zinc-400">
+                Načítám katalog…
+              </p>
+            )}
+          </Sheet>
+        )}
+
         <div className="flex items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-900 py-1.5 pr-1.5 pl-3">
           <p className="flex-1 text-sm text-zinc-300">
             Tělesná váha v kg <span className="text-zinc-400">(nepovinné, pro odhad síly u shybů)</span>
@@ -394,7 +471,7 @@ function Workout({ initial }: { initial: DraftSession }) {
               />
             ) : (
               <p className="flex-1 pl-1 text-sm text-zinc-400 tabular-nums">
-                {remaining === 0 ? 'Všechny série hotové' : `Zbývá ${remaining} sérií`}
+                {done + remaining === 0 ? 'Zatím žádný cvik' : remaining === 0 ? 'Všechny série hotové' : `Zbývá ${remaining} sérií`}
               </p>
             )}
             <button

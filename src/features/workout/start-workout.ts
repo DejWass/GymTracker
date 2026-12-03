@@ -6,6 +6,7 @@ import type { HistorySession } from '../history/types';
 import type { PlanDay, WeightConvention } from '../plans/types';
 import { suggestionsFor } from '../progress/stats';
 import { createDraft, type StartAdjustment } from './draft';
+import { FREE_LABEL } from './labels';
 import type { DraftStore } from './draft-store';
 import { pickPrevious, previousFromServer, type PreviousSession } from './previous';
 import type { SessionRepository } from './session-repository';
@@ -89,6 +90,23 @@ export async function startWorkout(deps: {
     day: deps.day,
     previous,
     adjustments: deps.adjustments,
+    startedAt: new Date().toISOString(),
+    newId: () => crypto.randomUUID(),
+  });
+  await deps.store.put(draft);
+}
+
+/**
+ * A workout outside the plan starts empty; exercises are added while training. Needs nothing from
+ * the server, so it starts at once and offline.
+ */
+export async function startFreeWorkout(deps: { userId: string; store: DraftStore }): Promise<void> {
+  const draft = createDraft({
+    id: crypto.randomUUID(),
+    userId: deps.userId,
+    day: { id: 'free', label: FREE_LABEL, position: 0, exercises: [] },
+    previous: new Map(),
+    bodyweightKg: await readCache<number>(deps.userId, BODYWEIGHT_KEY),
     startedAt: new Date().toISOString(),
     newId: () => crypto.randomUUID(),
   });

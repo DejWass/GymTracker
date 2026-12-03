@@ -1,3 +1,4 @@
+import { FREE_LABEL, isFreeLabel } from '../workout/labels';
 import type { Plan, TrackingType } from './types';
 
 // Pure functions over the plan being edited. Nothing here talks to the server; keys come from the caller.
@@ -101,6 +102,7 @@ export function planProblem(days: readonly EditDay[]): string | null {
   const emptyDay = days.find((d) => d.exercises.length === 0);
   if (labels.some((l) => l === '')) return 'Každý den potřebuje název.';
   if (new Set(labels).size !== labels.length) return 'Dva dny se jmenují stejně. Podle názvu se střídají, musí se lišit.';
+  if (labels.some(isFreeLabel)) return `Název ${FREE_LABEL} je vyhrazený pro trénink mimo plán. Zvol jiný.`;
   if (emptyDay) return `Den ${emptyDay.label.trim()} nemá žádný cvik.`;
   return null;
 }

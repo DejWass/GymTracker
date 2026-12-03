@@ -1,3 +1,4 @@
+import { dayBadge, workoutTitle } from '../workout/labels';
 import { ChevronRight, Download } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
@@ -75,11 +76,11 @@ export function HistoryPage() {
                   <li key={session.id}>
                     <Link to={`/historie/${session.id}`} className="flex min-h-14 items-center gap-3 py-2 pr-2 pl-3 active:bg-zinc-800">
                       <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-zinc-800 text-lg font-bold" aria-hidden>
-                        {session.dayLabel}
+                        {dayBadge(session.dayLabel)}
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block font-semibold">
-                          Trénink {session.dayLabel}
+                          {workoutTitle(session.dayLabel)}
                           <span className="ml-2 text-sm font-normal text-zinc-400">{dateFormat.format(new Date(session.completedAt))}</span>
                         </span>
                         <span className="block truncate text-xs text-zinc-400 tabular-nums">
