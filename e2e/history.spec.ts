@@ -33,6 +33,54 @@ const serverSessions = (email: string) =>
     [email],
   );
 
+test('progress over time: improvement by muscle and the detail of an exercise', async ({ page }) => {
+  const email = await signUp(page);
+  // Two workouts a week apart, written straight to the database: the app cannot backdate a workout.
+  const workout = (daysAgo: number, press: number, squat: number) =>
+    query(
+      `with me as (select id from auth.users where email = $1),
+            s as (insert into public.workout_sessions (id, user_id, day_label, started_at, completed_at, revision)
+                  select gen_random_uuid(), me.id, 'A', now() - make_interval(days => $2, hours => 1), now() - make_interval(days => $2), 1 from me
+                  returning id, user_id)
+       insert into public.workout_sets (id, session_id, user_id, exercise_id, exercise_name, weight_convention, primary_muscle, exercise_position, set_number, weight_kg, reps, rir, completed)
+       select gen_random_uuid(), s.id, s.user_id, e.id, e.name, e.convention, e.muscle, e.position, 1, e.weight, 10, 2, true
+       from s, (values ('incline_db_press', 'Low Incline Dumbbell Press', 'per_hand', 'chest', 1, $3::numeric),
+                       ('hack_squat', 'Hack Squat', 'machine', 'quadriceps', 2, $4::numeric)) as e (id, name, convention, muscle, position, weight)`,
+      [email, daysAgo, press, squat],
+    );
+  await workout(8, 20, 100);
+  await workout(1, 22, 100);
+
+  await page.getByRole('link', { name: 'Progres' }).click();
+  // Press +10 %, squat unchanged: +5 % on average.
+  await expect(page.getByTestId('improvement-overall')).toContainText('+5 %');
+  const muscles = page.getByRole('list', { name: 'Zlepšení partií' });
+  await expect(muscles.locator('summary').first()).toContainText('prsa');
+  await expect(muscles.locator('summary').first()).toContainText('+10 %');
+  await expect(muscles.locator('summary').nth(1)).toContainText('0 %');
+  await expect(page.getByRole('img', { name: /Průměrné zlepšení všech cviků/ })).toBeVisible();
+  // Both workouts are inside the shortest period too.
+  await page.getByRole('group', { name: 'Období' }).getByRole('button', { name: '4 týdny' }).click();
+  await expect(page.getByTestId('improvement-overall')).toContainText('+5 %');
+
+  // By machine: the row leads with the machine, here none.
+  await page.getByRole('group', { name: 'Řazení' }).getByRole('button', { name: 'Podle strojů' }).click();
+  const rows = page.getByRole('list', { name: 'Cviky' }).getByRole('listitem');
+  await expect(rows.first()).toContainText('Bez stroje');
+
+  await rows.filter({ hasText: 'Low Incline Dumbbell Press' }).getByRole('link').click();
+  await expect(page.getByRole('heading', { name: 'Low Incline Dumbbell Press' })).toBeVisible();
+  await expect(page.getByRole('img', { name: /Low Incline Dumbbell Press, síla: z 26,7 kg .* na 29,3 kg/ })).toBeVisible();
+  await page.getByRole('group', { name: 'Co graf ukazuje' }).getByRole('button', { name: 'Váha' }).click();
+  await expect(page.getByRole('img', { name: /váha: z 20 kg .* na 22 kg/ })).toBeVisible();
+  await expect(page.getByText('+2 kg')).toHaveCount(2); // since the start and in the last four weeks
+  await expect(page.getByRole('list', { name: 'Tréninky cviku' }).getByRole('listitem')).toHaveCount(2);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  // A workout in the list opens in History.
+  await page.getByRole('list', { name: 'Tréninky cviku' }).getByRole('link').first().click();
+  await expect(page.getByRole('heading', { name: 'Trénink A' })).toBeVisible();
+});
+
 test('history, progress, progression hint, edit, export and delete', async ({ page }) => {
   const email = await signUp(page);
   const sync = page.getByRole('region', { name: 'Synchronizace' });
@@ -75,6 +123,13 @@ test('history, progress, progression hint, edit, export and delete', async ({ pa
   await expect(pressStats).toContainText('odhad 1RM 25,3 kg'); // 20 × (1 + 8/30)
   await expect(page.getByRole('listitem').filter({ hasText: 'Pull-Ups' })).toContainText('odhad 1RM 108 kg'); // (80 + 10) × 1.2
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  // One workout is nothing to compare yet; the exercise opens with all its sets.
+  await expect(page.getByTestId('improvement-empty')).toBeVisible();
+  await pressStats.getByRole('link').click();
+  await expect(page.getByRole('heading', { name: 'Low Incline Dumbbell Press' })).toBeVisible();
+  await expect(page.getByText('Graf se ukáže po druhém tréninku tohoto cviku.')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Tréninky cviku' }).getByRole('listitem')).toContainText('20 × 8 · 20 × 8 · 20 × 8');
+  await page.getByRole('link', { name: 'Progres' }).first().click();
 
   // The next workout carries the hint; the remembered bodyweight is prefilled.
   await page.getByRole('link', { name: 'Trénink' }).click();

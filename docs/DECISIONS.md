@@ -61,7 +61,8 @@ Startovní `migration.sql` ze zadání se nikdy nespouštěla. Platná je
   pokud nikdy neopustil telefon, jen zmizí z fronty; jinak se pošle bezpodmínečné smazání.
 - **`delete_session` zapisuje náhrobek i pro ID, které server nezná.** Opožděné uložení tak
   smazaný trénink nevytvoří.
-- **Historie a progres pracují s posledními 60 tréninky.** Export obsahuje všechny.
+- **Historie pracuje s posledními 60 tréninky**, stejně jako minulé hodnoty a střídání dnů. Export obsahuje
+  všechny. Progres načítá od 2026-12-06 celou historii, viz „Vývoj v čase".
 - **Odhad 1RM (Epley) jen pro 1–10 opakování.** U shybů jen se zadanou tělesnou váhou.
 - **Doporučení progrese** jen když poslední trénink splnil všechny předepsané série na horní
   hranici opakování s RIR aspoň na předepsaném minimu. Krok je zatím pevný
@@ -373,6 +374,30 @@ Beze změny dat a pravidel, jen jak se to ovládá.
 - Migrace `20261203220000_plan_machine_bodyweight.sql`: sloupec `workout_plan_exercises.equipment_id`,
   úprava `save_plan` a `create_plan` (stejné signatury), tabulka `member_settings` s vlastními právy.
   Starší verze appky stroj neposílá, takže uložením plánu z ní by se výběr strojů vymazal.
+
+## Vývoj v čase a zlepšení po partiích (2026-12-06)
+
+- **Cvik v Progresu se otevírá na vlastní obrazovce** (`/progres/rada/<klíč>`): graf se skutečnou časovou
+  osou přes všechny tréninky, přepínač míry, změna od začátku a za poslední 4 týdny, rekord a seznam
+  všech tréninků cviku se všemi pracovními sériemi (odkaz do Historie). Malý graf v rozbaleném řádku
+  seznamu zmizel. Řada je dál cvik + způsob počítání váhy + stroj; má-li cvik víc řad, přepíná se mezi nimi.
+- **Míry:** Síla (odhad 1RM z nejlepší série tréninku), Váha (nejtěžší série), Objem (váha × opakování za
+  všechny pracovní série). Výdrž má čas a případně váhu, cvik s dopomocí jen dopomoc (méně je lépe).
+- **Síla pro vývoj se počítá ze sérií do 12 opakování**, ne do 10. Plán je většinou 8–12 a s hranicí 10 by
+  série na 11 a 12 opakování z grafu vypadly. Odhad 1RM u nejlepší série v seznamu cviků zůstává 1–10.
+- **Zlepšení podle partií:** každá řada se srovná sama se sebou (síla v prvním tréninku období proti
+  poslednímu, v procentech) a partie ukáže průměr svých řad; kilogramy z různých strojů se nikdy nesčítají.
+  Celkové číslo je průměr všech řad, ne průměr partií. Období: 4 týdny, 3 měsíce (13 týdnů), vše.
+- **Cvik se počítá jen do hlavní partie**, vedlejší partie do zlepšení nevstupují.
+- **Nepočítají se** výdrže, cviky s dopomocí, série nad 12 opakování, shyby bez tělesné váhy a řady, které
+  mají v období jediný trénink (ty se vypíšou počtem jako nezapočtené).
+- **Čára zlepšení** je v každém tréninku průměr toho, kde řady stojí proti svému začátku; řada drží poslední
+  hodnotu do svého dalšího tréninku. Když se přidá nová řada (začíná na 0 %), čára poklesne.
+- **Srovnání prvního a posledního tréninku je citlivé na jeden slabý den.** Zvoleno pro srozumitelnost;
+  vyhlazení (třeba průměr prvních a posledních dvou tréninků) je možné později.
+- **Progres načítá celou historii** po stránkách a ukládá ji do telefonu zvlášť. Bez připojení se použije
+  čerstvější seznam posledních 60 tréninků a starší tréninky z posledního úplného načtení.
+- **Seznam cviků jde řadit podle strojů.** Beze změny databáze.
 
 ## Otevřené
 

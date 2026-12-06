@@ -3,6 +3,16 @@ import type { WeightConvention } from '../plans/types';
 
 // All statistics use completed working sets only: warm-ups and unfinished or skipped sets never count.
 const counts = (set: HistorySet) => set.completed && !set.warmup && set.dropSet !== true;
+export const isWorkingSet = counts;
+
+/**
+ * One comparable line of numbers: an exercise under one weight convention on one machine (or without
+ * one). Loads from another convention or another machine never share a series.
+ */
+export const seriesKey = (set: Pick<HistorySet, 'exerciseId' | 'weightConvention' | 'equipmentId'>) => {
+  const base = `${set.exerciseId}|${set.weightConvention}`;
+  return set.equipmentId ? `${base}|${set.equipmentId}` : base;
+};
 
 /** Epley estimate. Only meaningful for 1–10 reps; outside that range there is no estimate. */
 export function epley(loadKg: number, reps: number): number | null {
@@ -71,8 +81,7 @@ export function exerciseStats(sessions: readonly HistorySession[]): ExerciseStat
   for (const session of oldestFirst) {
     const tops = new Map<string, { set: HistorySet; point: TrendPoint }>();
     for (const set of session.sets.filter(counts)) {
-      const base = `${set.exerciseId}|${set.weightConvention}`;
-      const key = set.equipmentId ? `${base}|${set.equipmentId}` : base;
+      const key = seriesKey(set);
       const load = movedLoad(set.weightConvention, set.weightKg, session.bodyweightKg);
       const point: TrendPoint = {
         sessionId: session.id,

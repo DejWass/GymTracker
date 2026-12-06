@@ -10,6 +10,7 @@ import { HistoryPage } from './features/history/HistoryPage';
 import { SessionPage } from './features/history/SessionPage';
 import { PlanEditorPage } from './features/plans/PlanEditorPage';
 import { PlansPage } from './features/plans/PlansPage';
+import { SeriesPage } from './features/progress/SeriesPage';
 import { ProgressPage } from './features/progress/ProgressPage';
 import { SettingsPage } from './features/settings/SettingsPage';
 import { useSyncRunner } from './features/sync/sync';
@@ -57,6 +58,7 @@ function SignedIn({ userId }: { userId: string }) {
       <Route path="/historie" element={<HistoryPage />} />
       <Route path="/historie/:sessionId" element={<SessionPage />} />
       <Route path="/progres" element={<ProgressPage />} />
+      <Route path="/progres/rada/:key" element={<SeriesPage />} />
       <Route path="/skupina" element={<GroupsPage />} />
       <Route path="/nastaveni" element={<SettingsPage />} />
       <Route path="/stroje" element={<EquipmentPage />} />

@@ -93,3 +93,15 @@ export function groupByExercise(session: HistorySession) {
   }
   return [...groups.values()];
 }
+
+/**
+ * The recent list is the fresher of the two copies kept on the phone, so it wins for the time it
+ * covers; the full list only adds what is older. A recent list shorter than its limit is the whole
+ * history, and anything else in the full list was deleted since.
+ */
+export function withOlder(recent: readonly HistorySession[], full: readonly HistorySession[], limit: number): HistorySession[] {
+  if (recent.length < limit) return recent.length === 0 ? [...full] : [...recent];
+  const oldest = Math.min(...recent.map((s) => Date.parse(s.completedAt)));
+  const known = new Set(recent.map((s) => s.id));
+  return [...recent, ...full.filter((s) => !known.has(s.id) && Date.parse(s.completedAt) < oldest)];
+}

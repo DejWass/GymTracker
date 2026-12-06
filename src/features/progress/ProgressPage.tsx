@@ -1,102 +1,130 @@
+import { ChevronRight } from 'lucide-react';
+import { useState } from 'react';
+import { Link } from 'react-router';
 import { formatNumber } from '../../lib/numbers';
 import { useAsync } from '../../lib/use-async';
 import { ErrorNote } from '../../ui/controls';
 import { Screen } from '../../ui/Screen';
 import { useUserId } from '../auth/auth-context';
 import { OfflineNote } from '../history/HistoryPage';
-import { getHistory } from '../history/repository';
+import { getFullHistory } from '../history/repository';
 import { sessionRepository } from '../workout/session-repository';
 import { conventionLabel, muscleLabel } from '../plans/format';
-import { exerciseStats, INDIRECT_SET_VALUE, weeklySetsByMuscle, type TrendPoint } from './stats';
+import { buildSeries, muscleImprovement, periodStart, seriesPath, type Period, type Series } from './improvement';
+import { LineChart } from './LineChart';
+import { exerciseStats, INDIRECT_SET_VALUE, weeklySetsByMuscle, type ExerciseStats, type TrendPoint } from './stats';
 
 const shortDate = new Intl.DateTimeFormat('cs-CZ', { day: 'numeric', month: 'numeric' });
 const kg = (value: number | null) => (value === null ? '–' : formatNumber(Math.round(value * 10) / 10));
 const setLabel = (p: TrendPoint) =>
   p.durationSeconds !== null ? (p.weightKg ? `${kg(p.weightKg)} × ${p.durationSeconds} s` : `${p.durationSeconds} s`) : `${kg(p.weightKg)} × ${p.reps ?? '–'}`;
-const TREND_ROWS = 6;
-const CHART_POINTS = 12;
+// Machines by name, exercises without one last.
+const machineFirst = (a: ExerciseStats, b: ExerciseStats) =>
+  Number(a.equipment === null) - Number(b.equipment === null) || (a.equipment ?? '').localeCompare(b.equipment ?? '', 'cs') || a.name.localeCompare(b.name, 'cs');
+const signedPct = (ratio: number) => {
+  const pct = Math.round(ratio * 1000) / 10;
+  return `${pct > 0 ? '+' : pct < 0 ? '−' : ''}${formatNumber(Math.abs(pct))} %`;
+};
+const pctClass = (ratio: number) => (Math.round(ratio * 1000) > 0 ? 'text-emerald-300' : Math.round(ratio * 1000) < 0 ? 'text-amber-300' : '');
+const PERIODS: Array<{ key: Period; label: string; text: string }> = [
+  { key: '4w', label: '4 týdny', text: 'za poslední 4 týdny' },
+  { key: '3m', label: '3 měsíce', text: 'za poslední 3 měsíce' },
+  { key: 'all', label: 'Vše', text: 'od prvního tréninku' },
+];
+const toggle =
+  'min-h-11 rounded-lg border border-zinc-700 px-3 text-sm font-semibold text-zinc-300 aria-pressed:border-emerald-400 aria-pressed:bg-emerald-500/15 aria-pressed:text-emerald-200';
 
-/**
- * Best set per workout as a line. Plots the 1RM estimate when every workout has one, otherwise the
- * weight of the best set, so the line never mixes two measures.
- */
-function TrendChart({ name, trend, assisted, timed }: { name: string; trend: readonly TrendPoint[]; assisted: boolean; timed: boolean }) {
-  const recent = trend.slice(-CHART_POINTS);
-  const estimate = recent.every((p) => p.e1rm !== null);
-  // Holds are compared by time at the same load; once the load changes, the load is what moved.
-  const holdTime = timed && recent.every((p) => (p.weightKg ?? 0) === (recent[0]!.weightKg ?? 0));
-  const points = recent.flatMap((p) => {
-    const value = estimate ? p.e1rm : holdTime ? p.durationSeconds : p.weightKg;
-    return value === null ? [] : [{ value, date: shortDate.format(new Date(p.completedAt)) }];
-  });
-  if (points.length < 2) return null;
-
-  const width = 320;
-  const height = 104;
-  const left = 8;
-  const right = 52;
-  const top = 12;
-  const bottom = 22;
-  const values = points.map((p) => p.value);
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const span = max - min || 1;
-  const x = (index: number) => left + (index * (width - left - right)) / (points.length - 1);
-  // A flat series sits in the middle instead of on the floor.
-  const y = (value: number) => (max === min ? (top + height - bottom) / 2 : top + (1 - (value - min) / span) * (height - top - bottom));
-  const first = points[0]!;
-  const last = points[points.length - 1]!;
-  const measure = estimate ? 'odhad 1RM' : holdTime ? 'nejdelší výdrž' : assisted ? 'dopomoc v nejlepší sérii' : 'váha nejlepší série';
-  const unit = holdTime ? 's' : 'kg';
+/** Average change of strength per muscle: every exercise on every machine against its own start. */
+function ImprovementSection({ series }: { series: readonly Series[] }) {
+  const [period, setPeriod] = useState<Period>('3m');
+  const result = muscleImprovement(series, periodStart(period, new Date()));
+  const chosen = PERIODS.find((p) => p.key === period)!;
+  const pctPoints = (line: ReadonlyArray<{ t: number; pct: number }>) => line.map((p) => ({ t: p.t, value: p.pct * 100 }));
 
   return (
-    <figure className="px-3 pb-1">
-      <svg
-        viewBox={`0 0 ${width} ${height}`}
-        role="img"
-        aria-label={`${name}, ${measure}: z ${kg(first.value)} ${unit} (${first.date}) na ${kg(last.value)} ${unit} (${last.date})`}
-        className="w-full"
-      >
-        <line x1={left} x2={width - right} y1={top} y2={top} className="stroke-zinc-800" />
-        <line x1={left} x2={width - right} y1={height - bottom} y2={height - bottom} className="stroke-zinc-800" />
-        <polyline
-          points={points.map((p, i) => `${x(i)},${y(p.value)}`).join(' ')}
-          fill="none"
-          strokeWidth={2}
-          strokeLinejoin="round"
-          strokeLinecap="round"
-          className="stroke-emerald-400"
-        />
-        {points.map((p, i) => (
-          <circle key={i} cx={x(i)} cy={y(p.value)} r={4} strokeWidth={2} className="fill-emerald-400 stroke-zinc-900">
-            <title>
-              {p.date}: {kg(p.value)} {unit}
-            </title>
-          </circle>
+    <section aria-labelledby="improvement-heading" className="rounded-xl border border-zinc-800 bg-zinc-900 p-3">
+      <h2 id="improvement-heading" className="font-semibold">
+        Zlepšení podle partií
+      </h2>
+      <p className="text-xs text-zinc-400">
+        O kolik procent stoupla síla (odhad 1RM) u cviků partie, v průměru přes všechny cviky a stroje. Každý cvik na stroji se srovnává
+        sám se sebou: první trénink v období proti poslednímu.
+      </p>
+      <div role="group" aria-label="Období" className="mt-2 flex gap-1">
+        {PERIODS.map((p) => (
+          <button key={p.key} type="button" aria-pressed={p.key === period} onClick={() => setPeriod(p.key)} className={toggle}>
+            {p.label}
+          </button>
         ))}
-        <text x={x(points.length - 1) + 8} y={y(last.value) + 4} className="fill-zinc-100 text-[12px] font-semibold tabular-nums">
-          {kg(last.value)}
-        </text>
-        <text x={left} y={height - 6} className="fill-zinc-400 text-[11px]">
-          {first.date}
-        </text>
-        <text x={width - right} y={height - 6} textAnchor="end" className="fill-zinc-400 text-[11px]">
-          {last.date}
-        </text>
-      </svg>
-      <figcaption className="text-xs text-zinc-400">
-        {estimate ? 'Odhad 1RM v kg' : holdTime ? 'Nejdelší výdrž v sekundách' : assisted ? 'Dopomoc v kg (méně je lépe)' : 'Váha nejlepší série v kg'}, posledních{' '}
-        {points.length} tréninků
-      </figcaption>
-    </figure>
+      </div>
+
+      {result.overall === null ? (
+        <p data-testid="improvement-empty" className="py-4 text-sm text-zinc-400">
+          Zatím málo dat: zlepšení se ukáže, až bude mít některý cvik na stejném stroji v tomhle období aspoň dva tréninky.
+        </p>
+      ) : (
+        <>
+          <p data-testid="improvement-overall" className="mt-3 flex items-baseline justify-between gap-3">
+            <span className="text-sm text-zinc-300">
+              Celkem {chosen.text}
+              <span className="block text-xs text-zinc-400">
+                průměr {result.counted} {result.counted === 1 ? 'řady' : 'řad'} cvik + stroj
+              </span>
+            </span>
+            <span className={`text-2xl font-bold tabular-nums ${pctClass(result.overall)}`}>{signedPct(result.overall)}</span>
+          </p>
+          {result.line.length >= 2 && <LineChart points={pctPoints(result.line)} label="Průměrné zlepšení všech cviků" unit="%" height={110} baseline={0} />}
+          <ul aria-label="Zlepšení partií" className="mt-1 divide-y divide-zinc-800 border-t border-zinc-800">
+            {result.muscles.map((muscle) => (
+              <li key={muscle.muscle}>
+                <details>
+                  <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 py-2 active:bg-zinc-800 [&::-webkit-details-marker]:hidden">
+                    <span>
+                      <span className="first-letter:uppercase inline-block">{muscleLabel(muscle.muscle)}</span>
+                      <span className="block text-xs text-zinc-400">
+                        {muscle.changes.length} {muscle.changes.length === 1 ? 'cvik' : muscle.changes.length < 5 ? 'cviky' : 'cviků'}
+                      </span>
+                    </span>
+                    <span className={`shrink-0 font-semibold tabular-nums ${pctClass(muscle.pct)}`}>{signedPct(muscle.pct)}</span>
+                  </summary>
+                  {muscle.line.length >= 2 && (
+                    <LineChart points={pctPoints(muscle.line)} label={`${muscleLabel(muscle.muscle)}, průměrné zlepšení`} unit="%" height={110} baseline={0} />
+                  )}
+                  <ul className="pb-2">
+                    {muscle.changes.map((c) => (
+                      <li key={c.series.key}>
+                        <Link to={seriesPath(c.series.key)} className="flex min-h-11 items-center justify-between gap-3 py-1 text-sm active:bg-zinc-800">
+                          <span>
+                            {c.series.name}
+                            <span className="block text-xs text-zinc-400">{c.series.equipment ?? 'bez stroje'}</span>
+                          </span>
+                          <span className={`shrink-0 tabular-nums ${pctClass(c.pct)}`}>{signedPct(c.pct)}</span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {result.waiting > 0 && result.overall !== null && (
+        <p className="mt-2 text-xs text-zinc-400">
+          Nezapočteno: {result.waiting} {result.waiting === 1 ? 'cvik má' : result.waiting < 5 ? 'cviky mají' : 'cviků má'} v období jen jeden trénink.
+        </p>
+      )}
+      <p className="mt-2 text-xs text-zinc-400">Výdrže na čas a cviky s dopomocí se nepočítají, stejně jako série nad 12 opakování a shyby bez zapsané tělesné váhy.</p>
+    </section>
   );
 }
 
 export function ProgressPage() {
   const userId = useUserId();
+  const [byMachine, setByMachine] = useState(false);
   const history = useAsync(userId, async () => {
     const [loaded, catalog] = await Promise.all([
-      getHistory(userId),
+      getFullHistory(userId),
       // Only adds the indirect sets; without the catalog the volume is direct only.
       sessionRepository.getCatalog().catch(() => []),
     ]);
@@ -124,7 +152,9 @@ export function ProgressPage() {
           return (
             <>
               {offline && <OfflineNote />}
-              <section aria-labelledby="volume-heading" className="rounded-xl border border-zinc-800 bg-zinc-900 p-3">
+              <ImprovementSection series={buildSeries(sessions)} />
+
+              <section aria-labelledby="volume-heading" className="mt-4 rounded-xl border border-zinc-800 bg-zinc-900 p-3">
                 <h2 id="volume-heading" className="font-semibold">
                   Série za týden podle partií
                 </h2>
@@ -170,51 +200,46 @@ export function ProgressPage() {
               </section>
 
               <section aria-labelledby="exercises-heading" className="mt-4">
-                <h2 id="exercises-heading" className="pb-2 font-semibold">
-                  Cviky
-                </h2>
-                <ul className="divide-y divide-zinc-800 rounded-xl border border-zinc-800 bg-zinc-900">
-                  {stats.map((exercise) => (
+                <div className="flex items-center justify-between gap-2 pb-2">
+                  <h2 id="exercises-heading" className="font-semibold">
+                    Cviky
+                  </h2>
+                  <div role="group" aria-label="Řazení" className="flex gap-1">
+                    <button type="button" aria-pressed={!byMachine} onClick={() => setByMachine(false)} className={toggle}>
+                      Podle cviků
+                    </button>
+                    <button type="button" aria-pressed={byMachine} onClick={() => setByMachine(true)} className={toggle}>
+                      Podle strojů
+                    </button>
+                  </div>
+                </div>
+                <ul aria-label="Cviky" className="divide-y divide-zinc-800 rounded-xl border border-zinc-800 bg-zinc-900">
+                  {(byMachine ? [...stats].sort(machineFirst) : stats).map((exercise) => (
                     <li key={exercise.key}>
-                      <details>
-                        <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-3 py-2 active:bg-zinc-800 [&::-webkit-details-marker]:hidden">
-                          <span>
-                            <span className="font-medium">{exercise.name}</span>
-                            <span className="block text-xs text-zinc-400">
-                              {conventionLabel(exercise.weightConvention)}
-                              {exercise.equipment && ` · ${exercise.equipment}`}
-                            </span>
+                      <Link to={seriesPath(exercise.key)} className="flex min-h-14 items-center justify-between gap-2 py-2 pr-1 pl-3 active:bg-zinc-800">
+                        <span>
+                          <span className="font-medium">{byMachine ? (exercise.equipment ?? 'Bez stroje') : exercise.name}</span>
+                          <span className="block text-xs text-zinc-400">
+                            {byMachine ? exercise.name : conventionLabel(exercise.weightConvention)}
+                            {byMachine ? ` · ${conventionLabel(exercise.weightConvention)}` : exercise.equipment && ` · ${exercise.equipment}`}
                           </span>
-                          <span className="shrink-0 text-right text-sm tabular-nums">
+                        </span>
+                        <span className="flex shrink-0 items-center gap-1">
+                          <span className="text-right text-sm tabular-nums">
                             <span className="block">nejlepší {setLabel(exercise.best)}</span>
                             <span className="block text-xs text-zinc-400">
                               {exercise.timed ? 'cvik na čas' : exercise.best.e1rm === null ? 'bez odhadu 1RM' : `odhad 1RM ${kg(exercise.best.e1rm)} kg`}
                             </span>
                           </span>
-                        </summary>
-                        <TrendChart name={exercise.name} trend={exercise.trend} assisted={exercise.weightConvention === 'assisted_load'} timed={exercise.timed} />
-                        <table className="mb-2 w-full px-4 text-sm tabular-nums">
-                          <caption className="px-3 pb-1 text-left text-xs text-zinc-400">
-                            Nejlepší série v posledních trénincích
-                            {exercise.weightConvention === 'added_load' && '. Odhad 1RM počítá s tělesnou váhou, bez ní chybí.'}
-                            {exercise.weightConvention === 'assisted_load' && '. Váha je dopomoc: méně je lépe, odhad 1RM se nepočítá.'}
-                          </caption>
-                          <tbody>
-                            {exercise.trend.slice(-TREND_ROWS).reverse().map((point) => (
-                              <tr key={point.sessionId} className="border-t border-zinc-800">
-                                <td className="py-1 pl-3 text-zinc-400">{shortDate.format(new Date(point.completedAt))}</td>
-                                <td className="py-1 text-right">{setLabel(point)}</td>
-                                <td className="py-1 pr-3 text-right text-zinc-400">{point.e1rm === null ? '–' : `1RM ${kg(point.e1rm)}`}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </details>
+                          <ChevronRight aria-hidden className="size-5 text-zinc-500" />
+                        </span>
+                      </Link>
                     </li>
                   ))}
                 </ul>
                 <p className="mt-2 text-xs text-zinc-400">
-                  Odhad 1RM (Epley) jen ze sérií s 1–10 opakováními. Každý stroj má u cviku vlastní řadu, protože zátěž na různých strojích není srovnatelná.
+                  Klepnutím na cvik se otevře jeho vývoj v čase. Odhad 1RM (Epley) jen ze sérií s 1–10 opakováními. Každý stroj má u cviku
+                  vlastní řadu, protože zátěž na různých strojích není srovnatelná.
                 </p>
               </section>
             </>
