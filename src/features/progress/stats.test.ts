@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { applyOutbox, groupByExercise, sessionFromPayload, sessionToPayload } from '../history/model';
 import type { HistorySession, HistorySet } from '../history/types';
 import type { OutboxEntry } from '../sync/types';
-import { baselineOn, epley, exerciseStats, lastOnEquipment, lastSetsByExercise, movedLoad, startOfWeek, suggestionsFor, suggestProgression, weeklySetsByMuscle, weeklyTotal } from './stats';
+import { baselineOn, epley, exerciseStats, lastOnEquipment, lastSetsByExercise, movedLoad, startOfWeek, weeklySetsByMuscle, weeklyTotal } from './stats';
 
 let counter = 0;
 const set = (over: Partial<HistorySet> = {}): HistorySet => ({
@@ -115,46 +115,6 @@ describe('weekly volume', () => {
   });
 });
 
-describe('progression', () => {
-  const top = () => [1, 2, 3].map((n) => set({ setNumber: n, reps: 12, rir: 2 }));
-
-  it('suggests the smallest step when every prescribed set hit the top with enough RIR', () => {
-    expect(suggestProgression(top())).toEqual({ kind: 'increase', byKg: 2.5 });
-    expect(suggestProgression([set({ warmup: true, reps: 5, rir: null }), ...top()])).toEqual({ kind: 'increase', byKg: 2.5 });
-    expect(suggestProgression(top().map((s) => ({ ...s, weightConvention: 'per_hand' as const })))).toEqual({ kind: 'increase', byKg: 2.5 });
-  });
-
-  it('stays silent when anything is missing or short', () => {
-    const cases: Array<[string, HistorySet[]]> = [
-      ['a set below the top', [...top().slice(0, 2), set({ reps: 11, rir: 2 })]],
-      ['RIR below the minimum', [...top().slice(0, 2), set({ reps: 12, rir: 1 })]],
-      ['missing RIR', [...top().slice(0, 2), set({ reps: 12, rir: null })]],
-      ['an unfinished set', [...top().slice(0, 2), set({ reps: 12, rir: 2, completed: false })]],
-      ['fewer sets than prescribed', top().slice(0, 2)],
-      ['a skipped exercise', top().map((s) => ({ ...s, completed: false, target: { ...s.target, skipped: true } }))],
-      ['no targets', top().map((s) => ({ ...s, target: {} }))],
-      ['only warm-ups', [set({ warmup: true })]],
-    ];
-    for (const [name, sets] of cases) expect(suggestProgression(sets), name).toBeNull();
-  });
-
-  it('suggests less assistance for assisted pull-ups', () => {
-    const assisted = top().map((s) => ({ ...s, weightConvention: 'added_load' as const, weightKg: -20 }));
-    expect(suggestProgression(assisted)).toEqual({ kind: 'reduceAssistance', byKg: 2.5 });
-  });
-
-  it('looks only at the most recent session with that exercise and convention', () => {
-    const sessions = [
-      session('2026-11-17T10:00:00Z', top()),
-      session('2026-11-24T10:00:00Z', [set({ reps: 9 }), set({ reps: 9 }), set({ reps: 9 })]),
-      session('2026-11-26T10:00:00Z', [set({ exerciseId: 'rdl', weightConvention: 'total', reps: 12 })]),
-    ];
-    expect(suggestionsFor(sessions, [{ exerciseId: 'hack_squat', weightConvention: 'machine' }]).size).toBe(0);
-    expect(suggestionsFor(sessions.slice(0, 1), [{ exerciseId: 'hack_squat', weightConvention: 'machine' }]).get('hack_squat')).toEqual({ kind: 'increase', byKg: 2.5 });
-    expect(suggestionsFor(sessions.slice(0, 1), [{ exerciseId: 'hack_squat', weightConvention: 'per_hand' }]).size).toBe(0);
-  });
-});
-
 describe('history model', () => {
   const base = session('2026-11-24T10:00:00.000Z', [set({ setNumber: 2 }), set({ exercisePosition: 2, exerciseName: 'RDL' }), set({ setNumber: 1 })]);
   const entry = (over: Partial<OutboxEntry>): OutboxEntry => ({
@@ -216,19 +176,17 @@ describe('per machine', () => {
     const onHammer = lastOnEquipment(sessions, squat, 'eq-hammer');
     expect(onHammer.previous.map((s) => [s.weightKg, s.reps])).toEqual([[120, 12], [120, 12], [120, 12]]);
     expect(onHammer.previous[0]).toMatchObject(hammer);
-    expect(onHammer.suggestion).toEqual({ kind: 'increase', byKg: 2.5 });
 
-    // Only completed sets come back, and an unfinished workout gives no hint.
+    // Only completed sets come back.
     const onSmith = lastOnEquipment(sessions, squat, 'eq-smith');
     expect(onSmith.previous.map((s) => [s.weightKg, s.reps])).toEqual([[80, 9]]);
-    expect(onSmith.suggestion).toBeNull();
 
     expect(lastOnEquipment(sessions, squat, null).previous.map((s) => s.weightKg)).toEqual([60]);
   });
 
   it('a machine never used for the exercise has no baseline', () => {
-    expect(lastOnEquipment(sessions, squat, 'eq-new')).toEqual({ previous: [], suggestion: null });
-    expect(lastOnEquipment(sessions, { exerciseId: 'rdl', weightConvention: 'total' }, 'eq-hammer')).toEqual({ previous: [], suggestion: null });
+    expect(lastOnEquipment(sessions, squat, 'eq-new')).toEqual({ previous: [] });
+    expect(lastOnEquipment(sessions, { exerciseId: 'rdl', weightConvention: 'total' }, 'eq-hammer')).toEqual({ previous: [] });
   });
 
   it('the default machine takes over numbers logged without a machine until it has its own', () => {
@@ -237,8 +195,8 @@ describe('per machine', () => {
     // Its own history wins, even when the workout without a machine is newer.
     expect(baselineOn(sessions, squat, 'eq-hammer', 'eq-hammer').previous.map((s) => s.weightKg)).toEqual([120, 120, 120]);
     // Any other machine still starts from scratch, and "no machine" is just itself.
-    expect(baselineOn(sessions, squat, 'eq-new', 'eq-hammer')).toEqual({ previous: [], suggestion: null });
-    expect(baselineOn(sessions, squat, 'eq-new', null)).toEqual({ previous: [], suggestion: null });
+    expect(baselineOn(sessions, squat, 'eq-new', 'eq-hammer')).toEqual({ previous: [] });
+    expect(baselineOn(sessions, squat, 'eq-new', null)).toEqual({ previous: [] });
     expect(baselineOn(sessions, squat, null, null).previous.map((s) => s.weightKg)).toEqual([60]);
   });
 
@@ -256,7 +214,6 @@ describe('per machine', () => {
 describe('assisted exercises', () => {
   const assisted = (over: Partial<HistorySet>) =>
     set({ exerciseId: 'assisted_pull_up', exerciseName: 'Assisted Pull-Ups', weightConvention: 'assisted_load', primaryMuscle: 'lats', target: { sets: 3, reps_min: 5, reps_max: 8, rir_min: 1, rir_max: 2 }, ...over });
-  const top = (weightKg: number) => [1, 2, 3].map((n) => assisted({ setNumber: n, weightKg, reps: 8, rir: 1 }));
 
   it('have no strength estimate, with or without bodyweight', () => {
     expect(movedLoad('assisted_load', 30, 80)).toBeNull();
@@ -274,11 +231,6 @@ describe('assisted exercises', () => {
     expect(stats[0]!.best).toMatchObject({ weightKg: 25, reps: 8 });
   });
 
-  it('suggest taking assistance off, until there is none left', () => {
-    expect(suggestProgression(top(30))).toEqual({ kind: 'reduceAssistance', byKg: 2.5 });
-    expect(suggestProgression(top(0))).toBeNull();
-    expect(suggestProgression(top(30).map((s, i) => (i === 2 ? { ...s, reps: 6 } : s)))).toBeNull();
-  });
 });
 
 describe('timed sets', () => {
@@ -308,12 +260,6 @@ describe('timed sets', () => {
       { weightKg: 10, reps: null, durationSeconds: 30, rir: null },
     ]);
     expect(lastOnEquipment(sessions, { exerciseId: 'back_extension_hold', weightConvention: 'added_load' }, null).previous.map((s) => s.durationSeconds)).toEqual([60, 30]);
-  });
-
-  it('suggest more load once every hold reaches the upper target, without asking for RIR', () => {
-    const top = [1, 2, 3].map((n) => hold({ setNumber: n, durationSeconds: 60 }));
-    expect(suggestProgression(top)).toEqual({ kind: 'increase', byKg: 2.5 });
-    expect(suggestProgression(top.map((s, i) => (i === 0 ? { ...s, durationSeconds: 55 } : s)))).toBeNull();
   });
 
   it('round-trip through the payload with seconds and no repetitions', () => {

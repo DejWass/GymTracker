@@ -459,6 +459,11 @@ describe('plan machine and member settings', () => {
     expect((await mila.client.from('member_settings').upsert({ user_id: mila.id, bodyweight_kg: 83 }, { onConflict: 'user_id' })).error).toBeNull();
     expect((await mila.client.from('member_settings').select('bodyweight_kg').eq('user_id', mila.id).single()).data).toEqual({ bodyweight_kg: 83 });
 
+    // The steps of the weight live in the same private row and leave the bodyweight alone; only an object is taken.
+    expect((await mila.client.from('member_settings').upsert({ user_id: mila.id, weight_steps: { hack_squat: 5 } }, { onConflict: 'user_id' })).error).toBeNull();
+    expect((await mila.client.from('member_settings').select('bodyweight_kg, weight_steps').eq('user_id', mila.id).single()).data).toEqual({ bodyweight_kg: 83, weight_steps: { hack_squat: 5 } });
+    expect((await mila.client.from('member_settings').update({ weight_steps: [5] }).eq('user_id', mila.id)).error).not.toBeNull();
+
     // Out of range, somebody else's row, and no row at all for an outsider or a visitor.
     expect((await mila.client.from('member_settings').update({ bodyweight_kg: 5 }).eq('user_id', mila.id)).error).not.toBeNull();
     expect((await nora.client.from('member_settings').insert({ user_id: mila.id, bodyweight_kg: 60 })).error).not.toBeNull();

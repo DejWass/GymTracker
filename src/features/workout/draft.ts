@@ -1,5 +1,4 @@
 import type { PlanDay, PlanExercise, TrackingType } from '../plans/types';
-import type { Suggestion } from '../progress/stats';
 import type {
   CatalogExercise,
   DraftExercise,
@@ -62,8 +61,6 @@ export function createDraft(input: {
   previous: ReadonlyMap<string, PreviousSet[]>;
   /** Keyed by the plan exercise row id. */
   adjustments?: ReadonlyMap<string, StartAdjustment>;
-  /** Keyed like `previous`. */
-  suggestions?: ReadonlyMap<string, Suggestion>;
   /** Keyed like `previous`: the machine to start on when last time gives none. */
   defaultEquipment?: ReadonlyMap<string, ChosenEquipment>;
   /** Keyed like `previous`: the machine set in the plan, used whatever last time says. */
@@ -109,7 +106,6 @@ export function createDraft(input: {
         substitutedFrom: performed.id === e.exerciseId ? null : e.exerciseId,
         ...(planned ? { equipment: planned.name, equipmentId: planned.id } : startingEquipment(previous, input.defaultEquipment?.get(performed.id))),
         previous,
-        suggestion: input.suggestions?.get(performed.id) ?? null,
         sets: Array.from({ length: e.sets }, () => emptySet(input.newId())),
       };
     }),
@@ -152,7 +148,6 @@ export function addExercise(
     exercise: CatalogExercise;
     target: SetTarget;
     previous: PreviousSet[];
-    suggestion?: Suggestion | null;
     defaultEquipment?: ChosenEquipment | null;
     newId: NewId;
   },
@@ -174,7 +169,6 @@ export function addExercise(
     substitutedFrom: null,
     ...startingEquipment(previous, input.defaultEquipment),
     previous,
-    suggestion: input.suggestion ?? null,
     sets: Array.from({ length: input.target.sets }, () => emptySet(input.newId())),
   };
   return { ...draft, exercises: [...draft.exercises, added] };
@@ -357,7 +351,7 @@ export function canPostpone(draft: DraftSession, exerciseKey: string): boolean {
 
 /**
  * Switches the machine (null = none). What was known from last time belonged to the other machine,
- * so previous values and the hint are cleared until `setPrevious` supplies the ones for this machine.
+ * so previous values are cleared until `setPrevious` supplies the ones for this machine.
  */
 export function setEquipment(draft: DraftSession, exerciseKey: string, equipment: ChosenEquipment | null): DraftSession {
   const equipmentId = equipment?.id ?? null;
@@ -371,7 +365,6 @@ export function setEquipment(draft: DraftSession, exerciseKey: string, equipment
       equipment: equipment?.name ?? null,
       equipmentId,
       previous: sameMachine ? e.previous : [],
-      suggestion: sameMachine ? e.suggestion : null,
       // Remembered so the card can say why nothing is offered; a brand new exercise has nothing to explain.
       switchedFromHistory: e.switchedFromHistory === true || (!sameMachine && e.previous.length > 0),
     };
@@ -379,11 +372,10 @@ export function setEquipment(draft: DraftSession, exerciseKey: string, equipment
 }
 
 /** What the lifter did last time on the machine now chosen. Typed values are never touched. */
-export function setPrevious(draft: DraftSession, exerciseKey: string, previous: PreviousSet[], suggestion: Suggestion | null): DraftSession {
+export function setPrevious(draft: DraftSession, exerciseKey: string, previous: PreviousSet[]): DraftSession {
   return mapExercise(draft, exerciseKey, (e) => ({
     ...e,
     previous,
-    suggestion,
     assisted: canBeAssisted(e) && e.sets.every((s) => s.weightKg === null) ? isAssisted(previous) : e.assisted,
   }));
 }
@@ -418,7 +410,6 @@ export function substituteExercise(
       skipped: false,
       ...startingEquipment(previous, defaultEquipment),
       previous,
-      suggestion: null,
       switchedFromHistory: false,
       closed: false,
       sets: e.sets.map((s) => ({ ...emptySet(s.id, s.warmup), dropSet: s.dropSet })),

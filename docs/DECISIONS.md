@@ -64,9 +64,9 @@ Startovní `migration.sql` ze zadání se nikdy nespouštěla. Platná je
 - **Historie pracuje s posledními 60 tréninky**, stejně jako minulé hodnoty a střídání dnů. Export obsahuje
   všechny. Progres načítá od 2026-12-06 celou historii, viz „Vývoj v čase".
 - **Odhad 1RM (Epley) jen pro 1–10 opakování.** U shybů jen se zadanou tělesnou váhou.
-- **Doporučení progrese** jen když poslední trénink splnil všechny předepsané série na horní
-  hranici opakování s RIR aspoň na předepsaném minimu. Krok je zatím pevný
-  (2,5 kg pro všechny typy zátěže včetně jednoruček, upřesněno 2026-12-02), uživatel ho nenastaví. Zapsané hodnoty nikdy nemění.
+- **Doporučení progrese** se do 2026-12-09 ukazovalo jen když poslední trénink splnil všechny předepsané
+  série na horní hranici opakování s RIR aspoň na předepsaném minimu, s pevným krokem 2,5 kg. Nahradil
+  ho „Cíl na dnešek a vlastní krok váhy". Zapsané hodnoty se dál nikdy nemění samy.
 - **Objem se počítal jen přímý** (série na hlavní partii cviku) do 2026-12-03; nepřímý viz „Nepřímý objem".
 
 ## Skupiny a nastavení
@@ -398,6 +398,32 @@ Beze změny dat a pravidel, jen jak se to ovládá.
 - **Progres načítá celou historii** po stránkách a ukládá ji do telefonu zvlášť. Bez připojení se použije
   čerstvější seznam posledních 60 tréninků a starší tréninky z posledního úplného načtení.
 - **Seznam cviků jde řadit podle strojů.** Beze změny databáze.
+
+## Cíl na dnešek a vlastní krok váhy (2026-12-09)
+
+- **Nahrazuje dřívější „Doporučení progrese"** (hláška jen při všech sériích na horní hranici s vyplněným
+  RIR). Karta cviku teď ukazuje cíl vždy, když má z minula čísla na stejném stroji.
+- **Dvojitá progrese:** na stejné váze o opakování víc v každé sérii, která ještě není na horní hranici
+  („minule 8 / 7 / 6, dnes 8 / 8 / 7" při rozsahu 6–8). Když jsou všechny předepsané série nahoře, cíl je
+  váha o krok vyšší a spodní hranice opakování. Dopomoc se místo toho ubírá, výdrž se prodlužuje po 5 s
+  a po dosažení horní hranice přidává zátěž.
+- **RIR rozhoduje jen tam, kde je vyplněný.** Série bez RIR se posuzuje podle opakování. Když jsou
+  opakování nahoře, ale vyplněný RIR je pod předepsaným minimem, cíl je totéž znovu s rezervou.
+- **Chyběla-li minule série**, míří chybějící na to, co dosáhla poslední odcvičená, a váha se nepřidává.
+- **Stání na místě:** tři poslední tréninky cviku na stejném stroji se stejnou nejvyšší váhou a žádný
+  z pozdějších dvou nepřinesl víc opakování než první. Cíl je pak váha asi o desetinu nižší (zaokrouhlená
+  na krok, vždy nižší než dosud) na horní hranici opakování. Neplatí pro dopomoc a výdrže. Počítá se
+  z posledních 60 tréninků v telefonu.
+- **Cíl je jen nápověda.** Nic nevyplní sám; tlačítko „Cíl …" u rozepsané série hodnoty vyplní na jedno
+  klepnutí a série se dál potvrzuje přes Hotovo. Pole bez hodnot dál přebírají čísla z minula.
+- **Cíl se počítá při zobrazení** z minulých sérií a dnešního předpisu, neukládá se do rozdělaného
+  tréninku. Po přepnutí stroje se proto řídí čísly toho stroje.
+- **Vlastní krok váhy u cviku** (0,5 až 10 kg, výchozí 2,5) se volí v nabídce „…" na kartě cviku. Platí
+  pro cíl i krokovač. Je to údaj člena: `member_settings.weight_steps` (jsonb `{ id cviku: kg }`, migrace
+  `20261209100000_weight_steps.sql`), čte a píše ho jen on. Krok je na cvik, ne na stroj.
+- **Krok se uloží do telefonu hned** a na server se pošle okamžitě nebo při příštím načtení nastavení
+  (Přehled, Nastavení). Bez připojení tedy platí na tomhle telefonu a jinde až po odeslání; appka o čekajícím
+  odeslání nic nehlásí.
 
 ## Otevřené
 

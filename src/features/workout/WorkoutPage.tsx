@@ -25,6 +25,8 @@ import { syncEngine } from '../sync/sync';
 import { finishWorkout } from './finish-workout';
 import { isFreeLabel, workoutTitle } from './labels';
 import { sessionRepository } from './session-repository';
+import { rememberedMemberSettings, saveWeightStep } from '../settings/member-settings';
+import { DEFAULT_STEP_KG, isStalled } from './goal';
 import { loadStartingPoint } from './start-workout';
 import type { CatalogExercise, DraftExercise, DraftSession } from './types';
 
@@ -81,6 +83,21 @@ function Workout({ initial }: { initial: DraftSession }) {
   const [catalog, setCatalog] = useState<{ items: CatalogExercise[] | null; failed: boolean }>({ items: null, failed: false });
   const [adding, setAdding] = useState(false);
   const closed = useRef(false);
+  // For today's goals: whether an exercise stands still on its machine, and the member's own steps of the weight.
+  // Both are only hints, so without them the workout goes on as usual.
+  const history = useAsync(initial.userId, () => getHistory(initial.userId));
+  const settings = useAsync(initial.userId, () => rememberedMemberSettings(initial.userId));
+  // Steps chosen during this workout, on top of the remembered ones; null is back to the default.
+  const [chosenSteps, setChosenSteps] = useState<Record<string, number | null>>({});
+  const stepFor = (exerciseId: string) =>
+    (exerciseId in chosenSteps ? chosenSteps[exerciseId] : settings.status === 'ready' ? settings.data.weightSteps?.[exerciseId] : null) ?? DEFAULT_STEP_KG;
+
+  function chooseStep(exerciseId: string, stepKg: number) {
+    const own = stepKg === DEFAULT_STEP_KG ? null : stepKg;
+    setChosenSteps((current) => ({ ...current, [exerciseId]: own }));
+    // Kept in the phone at once; the server gets it now or when the connection is back.
+    saveWeightStep(initial.userId, exerciseId, own).catch((error: unknown) => console.warn('The step of the weight was not saved', error));
+  }
   // Which exercise is unfolded. Only a matter of display: nothing about it is stored.
   const [openKey, setOpenKey] = useState<string | null>(() => nextWithOpenSets(initial.exercises, null)?.key ?? null);
 
@@ -161,7 +178,7 @@ function Workout({ initial }: { initial: DraftSession }) {
   }
 
   /**
-   * One more exercise for this workout only. It starts like any other: last time's numbers, the hint
+   * One more exercise for this workout only. It starts like any other: last time's numbers
    * and the machine; the prescription comes from the plan when the exercise is in it.
    */
   async function add(exercise: CatalogExercise) {
@@ -182,7 +199,6 @@ function Workout({ initial }: { initial: DraftSession }) {
         exercise,
         target: targetFor(plan?.days ?? [], exercise),
         previous: start.previous.get(exercise.id) ?? [],
-        suggestion: start.suggestions.get(exercise.id) ?? null,
         defaultEquipment: fromPlan ?? start.defaultEquipment.get(exercise.id),
         newId: () => crypto.randomUUID(),
       }),
@@ -201,8 +217,8 @@ function Workout({ initial }: { initial: DraftSession }) {
   }
 
   /**
-   * Numbers are only comparable on the same machine, so switching it swaps the previous values and
-   * the hint for the ones from the last workout on that machine (from the history kept in the phone).
+   * Numbers are only comparable on the same machine, so switching it swaps the previous values
+   * for the ones from the last workout on that machine (from the history kept in the phone).
    */
   async function chooseEquipment(exerciseKey: string, equipment: ChosenEquipment | null) {
     change((d) => setEquipment(d, exerciseKey, equipment));
@@ -217,7 +233,7 @@ function Workout({ initial }: { initial: DraftSession }) {
         const now = d.exercises.find((e) => e.key === exerciseKey);
         // The lifter may have switched again, or replaced the exercise, while this was loading.
         const stillWanted = now && now.exerciseId === exercise.exerciseId && (now.equipmentId ?? null) === equipmentId;
-        return stillWanted ? setPrevious(d, exerciseKey, last.previous, last.suggestion) : d;
+        return stillWanted ? setPrevious(d, exerciseKey, last.previous) : d;
       });
     } catch (error) {
       console.warn('Previous values for this machine are unavailable', error);
@@ -300,6 +316,8 @@ function Workout({ initial }: { initial: DraftSession }) {
             exercise={exercise}
             open={openKey === exercise.key}
             onToggle={() => open(openKey === exercise.key ? null : exercise.key)}
+            stepKg={stepFor(exercise.exerciseId)}
+            stalled={history.status === 'ready' && isStalled(history.data.sessions, exercise, exercise.equipmentId ?? null)}
             nextName={nextWithOpenSets(draft.exercises, exercise.key)?.name ?? null}
             onNext={() => open(nextWithOpenSets(latest.current.exercises, exercise.key)?.key ?? null)}
             pairedWithNext={block.length > 1 && index < block.length - 1}
@@ -333,6 +351,7 @@ function Workout({ initial }: { initial: DraftSession }) {
               postpone: () => change((d) => postponeExercise(d, exercise.key)),
               setAssisted: (assisted) => change((d) => setAssisted(d, exercise.key, assisted)),
               setEquipment: (equipment) => void chooseEquipment(exercise.key, equipment),
+              setStep: (stepKg) => chooseStep(exercise.exerciseId, stepKg),
               move: (direction) => {
                 change((d) => moveExercise(d, exercise.key, direction));
                 scrollToExercise(exercise.key);

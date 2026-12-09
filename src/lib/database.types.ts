@@ -231,14 +231,14 @@ isOneToOne: false
                   ]
                 },"member_settings": {
                   Row: {
-                    "bodyweight_kg": number | null,"updated_at": string,"user_id": string
+                    "bodyweight_kg": number | null,"updated_at": string,"user_id": string,"weight_steps": NonNullable<Json>
                   }
                   ComputedFields: never
                   Insert: {
-                    "bodyweight_kg"?: number | null,"updated_at"?: string,"user_id": string
+                    "bodyweight_kg"?: number | null,"updated_at"?: string,"user_id": string,"weight_steps"?: NonNullable<Json>
                   }
                   Update: {
-                    "bodyweight_kg"?: number | null,"updated_at"?: string,"user_id"?: string
+                    "bodyweight_kg"?: number | null,"updated_at"?: string,"user_id"?: string,"weight_steps"?: NonNullable<Json>
                   }
                   Relationships: [
                     {

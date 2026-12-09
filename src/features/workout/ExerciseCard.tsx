@@ -1,17 +1,17 @@
 import { useId, useRef, useState } from 'react';
 import {
   ArrowDown, ArrowUp, Check, ChevronDown, ChevronRight, Circle, CircleCheck, CircleDot, Clock, CornerDownRight, Ellipsis, Flag, Flame,
-  Lightbulb, Minus, Plus, Repeat, SkipForward, Undo2,
+  Minus, Plus, Repeat, SkipForward, Target, Undo2,
 } from 'lucide-react';
 import { formatNumber, parseDecimal, parseInteger } from '../../lib/numbers';
 import { NumberInput } from '../../ui/NumberInput';
 import { muscleLabel } from '../plans/format';
 import type { WeightConvention } from '../plans/types';
-import { INCREMENT_KG } from '../progress/stats';
 import { EquipmentList } from '../equipment/EquipmentList';
 import { Sheet } from '../../ui/ConfirmDialog';
 import { canComplete, isTimed, isWorkingSet, previousFor, type ChosenEquipment } from './draft';
 import { formatPreviousSets } from './format';
+import { DEFAULT_STEP_KG, goalForSet, goalReason, STEP_CHOICES_KG, todaysGoal } from './goal';
 import type { CatalogExercise, DraftExercise, DraftSet, PreviousSet } from './types';
 
 const weightHeading: Record<WeightConvention, string> = {
@@ -40,6 +40,8 @@ export interface ExerciseActions {
   postpone: () => void;
   setAssisted: (assisted: boolean) => void;
   setEquipment: (equipment: ChosenEquipment | null) => void;
+  /** The member's step of the weight for this exercise, from now on. */
+  setStep: (stepKg: number) => void;
   move: (direction: -1 | 1) => void;
   finish: () => void;
   reopen: () => void;
@@ -54,6 +56,10 @@ interface Props {
   /** Only one exercise is unfolded at a time; the rest are one-line rows. */
   open: boolean;
   onToggle: () => void;
+  /** How much the weight moves for this exercise: the member's own step, else the default. */
+  stepKg?: number;
+  /** The last workouts on this machine brought no progress; see `isStalled`. */
+  stalled?: boolean;
   /** Where "next" leads once every set here is done; null when nothing is left. */
   nextName: string | null;
   onNext: () => void;
@@ -72,7 +78,7 @@ const setValues = (set: Pick<DraftSet, 'weightKg' | 'reps' | 'durationSeconds'>)
 const rirText = (set: DraftSet) => (set.rirUnknown === true ? 'RIR ?' : set.rir !== null ? `RIR ${set.rir}` : '');
 
 export function ExerciseCard({
-  exercise, open, onToggle, nextName, onNext, pairedWithNext, canPostpone, canMoveUp, canMoveDown, substitution, actions,
+  exercise, open, onToggle, stepKg = DEFAULT_STEP_KG, stalled = false, nextName, onNext, pairedWithNext, canPostpone, canMoveUp, canMoveDown, substitution, actions,
 }: Props) {
   const { target } = exercise;
   const menuId = useId();
@@ -90,6 +96,9 @@ export function ExerciseCard({
   const equipment = exercise.equipment ?? null;
   const timed = isTimed(exercise);
   const targetText = `${target.sets} × ${target.repsMin}–${target.repsMax}${timed ? ' s' : ''}`;
+  const goal = exercise.skipped
+    ? null
+    : todaysGoal({ previous: exercise.previous, target, weightConvention: exercise.weightConvention, trackingType: exercise.trackingType, stepKg, stalled });
 
   if (exercise.closed) {
     return (
@@ -159,6 +168,8 @@ export function ExerciseCard({
       // Not offered for holds; a drop that already exists can still be turned back.
       canDrop: !set.warmup && (drop || (!timed && exercise.sets.slice(0, index).some(isWorkingSet))),
       previous: previousFor(exercise, set.id),
+      // The goal is for the prescribed work: not for warm-ups or drops.
+      goal: goal && !set.warmup && !drop ? goalForSet(goal, workingNumber - 1) : null,
     };
   });
   const activeId = (exercise.sets.find((s) => s.id === chosenSetId) ?? exercise.sets.find((s) => !s.completed))?.id ?? null;
@@ -264,6 +275,24 @@ export function ExerciseCard({
               <Minus aria-hidden className="size-5 text-zinc-400" />
               Odebrat poslední sérii
             </button>
+            <hr className="my-1 border-zinc-800" />
+            <div role="group" aria-label={`Krok váhy, ${exercise.name}`} className="px-3 py-1">
+              <p className="pb-1.5 text-sm text-zinc-400">Krok váhy u tohohle cviku (kg)</p>
+              <div className="grid grid-cols-7 gap-1">
+                {STEP_CHOICES_KG.map((kg) => (
+                  <button
+                    key={kg}
+                    type="button"
+                    aria-pressed={stepKg === kg}
+                    aria-label={`${formatNumber(kg)} kg`}
+                    onClick={() => actions.setStep(kg)}
+                    className="min-h-11 rounded-lg border border-zinc-700 text-sm text-zinc-200 tabular-nums active:bg-zinc-800 aria-pressed:border-emerald-400 aria-pressed:bg-emerald-500/10 aria-pressed:text-emerald-300"
+                  >
+                    {formatNumber(kg)}
+                  </button>
+                ))}
+              </div>
+            </div>
           </>
         )}
         <p className="px-3 pt-2 text-xs text-zinc-400">RIR „?“ znamená: nevím, kolik by ještě šlo.</p>
@@ -327,16 +356,15 @@ export function ExerciseCard({
                 <p className="font-semibold tabular-nums">{previousLine}</p>
               </div>
             )}
-            {exercise.suggestion && (
-              <p className="flex items-start gap-2 rounded-lg bg-emerald-500/10 px-2.5 py-1.5 text-xs text-emerald-200" data-testid="suggestion">
-                <Lightbulb aria-hidden className="mt-0.5 size-4 shrink-0" />
-                <span>
-                  Minule všechny série na horní hranici.{' '}
-                  {exercise.suggestion.kind === 'increase'
-                    ? `Zkus přidat ${formatNumber(exercise.suggestion.byKg)} kg.`
-                    : `Zkus ubrat ${formatNumber(exercise.suggestion.byKg)} kg dopomoci.`}
-                </span>
-              </p>
+            {goal && (
+              <div className="rounded-lg bg-emerald-500/10 px-2.5 py-1.5 text-emerald-200" data-testid="goal">
+                <p className="flex items-baseline gap-2 text-sm">
+                  <Target aria-hidden className="size-4 shrink-0 self-center" />
+                  <span className="shrink-0 text-xs">Cíl na dnešek</span>
+                  <span className="font-semibold tabular-nums">{formatPreviousSets(goal.sets)}</span>
+                </p>
+                <p className="text-xs">{goalReason(goal, target)}</p>
+              </div>
             )}
 
             <button
@@ -393,7 +421,7 @@ export function ExerciseCard({
             )}
 
             <div className="space-y-1">
-              {rows.map(({ set, drop, name, number, canDrop, previous }) =>
+              {rows.map(({ set, drop, name, number, canDrop, previous, goal: setGoal }) =>
                 set.id === activeId ? (
                   <ActiveSet
                     key={set.id}
@@ -403,6 +431,8 @@ export function ExerciseCard({
                     drop={drop}
                     canDrop={canDrop}
                     previous={previous}
+                    goal={setGoal}
+                    stepKg={stepKg}
                     actions={actions}
                     onDone={() => setChosenSetId(null)}
                   />
@@ -476,15 +506,17 @@ interface ActiveSetProps {
   drop: boolean;
   canDrop: boolean;
   previous: PreviousSet | null;
+  /** What to aim for in this set today; null for a warm-up, a drop, or without numbers from last time. */
+  goal: PreviousSet | null;
+  stepKg: number;
   actions: ExerciseActions;
   /** The set was ticked off or its edit closed: hand the focus back to the next open set. */
   onDone: () => void;
 }
 
 /** The one set being logged: thumb-sized steppers, RIR on one tap, one big button to tick it off. */
-function ActiveSet({ exercise, set, name, drop, canDrop, previous, actions, onDone }: ActiveSetProps) {
-  // The stepper moves by the same increment the progression hint suggests; any other value can be typed.
-  const step = INCREMENT_KG[exercise.weightConvention];
+function ActiveSet({ exercise, set, name, drop, canDrop, previous, goal, stepKg: step, actions, onDone }: ActiveSetProps) {
+  // The stepper moves by the same step the goal adds; any other value can be typed.
   const completable = canComplete(exercise, set);
   const timed = isTimed(exercise);
 
@@ -507,8 +539,24 @@ function ActiveSet({ exercise, set, name, drop, canDrop, previous, actions, onDo
 
   return (
     <div data-testid="set-row" data-completed={set.completed} className="space-y-2 rounded-xl border border-zinc-700 bg-zinc-950/60 p-2">
-      <div className="flex min-h-8 items-center gap-2">
+      <div className="flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1">
         <p className="font-semibold whitespace-nowrap first-letter:uppercase">{name}</p>
+        {goal && !set.completed && (
+          <button
+            type="button"
+            aria-label={`Vyplnit cíl, ${name}`}
+            onClick={() =>
+              actions.updateSet(set.id, {
+                ...(goal.weightKg !== null && { weightKg: Math.abs(goal.weightKg) }),
+                ...(timed ? { durationSeconds: goal.durationSeconds ?? null } : { reps: goal.reps }),
+              })
+            }
+            className="flex min-h-11 items-center gap-1 rounded-full border border-emerald-500/40 px-2.5 text-xs whitespace-nowrap text-emerald-200 tabular-nums active:bg-emerald-500/10"
+          >
+            <Target aria-hidden className="size-3.5" />
+            Cíl {setValues(goal)}
+          </button>
+        )}
         {canDrop && (
           <button
             type="button"

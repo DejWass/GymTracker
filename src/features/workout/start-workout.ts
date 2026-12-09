@@ -6,7 +6,6 @@ import { startingBodyweight } from '../settings/bodyweight';
 import { rememberedMemberSettings } from '../settings/member-settings';
 import type { HistorySession } from '../history/types';
 import type { PlanDay, WeightConvention } from '../plans/types';
-import { suggestionsFor } from '../progress/stats';
 import { createDraft, type ChosenEquipment, type StartAdjustment } from './draft';
 import { FREE_LABEL } from './labels';
 import type { DraftStore } from './draft-store';
@@ -53,7 +52,7 @@ async function bodyweightFor(userId: string): Promise<number | null> {
 
 /**
  * Everything needed to start the given exercises. Each source falls back to what the phone remembers,
- * and a missing one only costs its part (no hint, no machine filled in): starting never fails on it.
+ * and a missing one only costs its part (no numbers per machine, no machine filled in): starting never fails on it.
  */
 export async function loadStartingPoint(
   userId: string,
@@ -67,7 +66,7 @@ export async function loadStartingPoint(
     getHistory(userId).then(
       (history) => history.sessions,
       (error: unknown) => {
-        console.warn('Progression hints unavailable', error);
+        console.warn('History is unavailable, numbers per machine are not looked up', error);
         return [] as HistorySession[];
       },
     ),
@@ -76,7 +75,7 @@ export async function loadStartingPoint(
       return [] as Equipment[];
     }),
   ]);
-  return withDefaultEquipment({ machines, sessions, exercises, previous, suggestions: suggestionsFor(sessions, exercises), planned });
+  return withDefaultEquipment({ machines, sessions, exercises, previous, planned });
 }
 
 export async function startWorkout(deps: {
@@ -98,9 +97,8 @@ export async function startWorkout(deps: {
   for (const e of deps.day.exercises) {
     if (e.equipment && deps.adjustments?.get(e.id)?.kind !== 'replace') planned.set(e.exerciseId, e.equipment);
   }
-  const { previous, suggestions, defaultEquipment: machines, plannedEquipment } = await loadStartingPoint(deps.userId, deps.repository, performed, planned);
+  const { previous, defaultEquipment: machines, plannedEquipment } = await loadStartingPoint(deps.userId, deps.repository, performed, planned);
   const draft = createDraft({
-    suggestions,
     defaultEquipment: machines,
     plannedEquipment,
     bodyweightKg: await bodyweightFor(deps.userId),

@@ -4,6 +4,8 @@
 /** What only the member sees about themselves. Lives apart from the profile, which group members can read. */
 export interface MemberSettings {
   bodyweightKg: number | null;
+  /** The member's own step of the weight per exercise id; see `weight-steps.ts`. Missing in what an older version remembered. */
+  weightSteps?: Record<string, number>;
 }
 
 export const BODYWEIGHT_MIN = 20;

@@ -179,7 +179,8 @@ test('log a workout, survive a reload, finish, and see previous values next time
 
   // Next workout offers the previous values and adopts them on a single tap.
   await page.getByRole('button', { name: 'Začít trénink B' }).click();
-  await expect(press).toContainText('Minulý trénink22,5 kg × 8');
+  // By test id: the label also names the machine when the database links exactly one to the exercise.
+  await expect(press.getByTestId('previous')).toContainText('22,5 kg × 8');
   await expect(press.getByLabel('Váha, série 1')).toHaveAttribute('placeholder', '22,5');
   await press.getByRole('button', { name: 'Hotovo, série 1' }).click();
   await expect(press.getByTestId('set-row').first()).toContainText('22,5 kg × 8');
@@ -211,7 +212,7 @@ test('workouts logged offline sync once after reconnecting, without duplicates',
   // The next workout already knows the values from the unsent one.
   await page.getByRole('button', { name: 'Začít trénink B' }).click();
   const press = page.getByRole('region', { name: 'Low Incline Dumbbell Press' });
-  await expect(press).toContainText('Minulý trénink20 kg × 8');
+  await expect(press.getByTestId('previous')).toContainText('20 kg × 8');
   await press.getByRole('button', { name: 'Hotovo, série 1' }).click();
   await finish(page);
   await expect(page.getByTestId('next-day')).toHaveText('Trénink C');

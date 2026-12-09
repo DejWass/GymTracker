@@ -81,7 +81,7 @@ test('progress over time: improvement by muscle and the detail of an exercise', 
   await expect(page.getByRole('heading', { name: 'Trénink A' })).toBeVisible();
 });
 
-test('history, progress, progression hint, edit, export and delete', async ({ page }) => {
+test('history, progress, today\'s goal, edit, export and delete', async ({ page }) => {
   const email = await signUp(page);
   const sync = page.getByRole('region', { name: 'Synchronizace' });
 
@@ -89,7 +89,8 @@ test('history, progress, progression hint, edit, export and delete', async ({ pa
   await page.getByRole('button', { name: 'Začít trénink A' }).click();
   await page.getByLabel('Tělesná váha v kg').fill('80');
   const press = page.getByRole('region', { name: 'Low Incline Dumbbell Press' });
-  await expect(press.getByTestId('suggestion')).toHaveCount(0);
+  // Nothing to build on yet.
+  await expect(press.getByTestId('goal')).toHaveCount(0);
   for (const n of [1, 2, 3]) {
     await press.getByLabel(`Váha, série ${n}`).fill('20');
     await press.getByLabel(`Opakování, série ${n}`).fill('8');
@@ -127,22 +128,35 @@ test('history, progress, progression hint, edit, export and delete', async ({ pa
   await expect(page.getByTestId('improvement-empty')).toBeVisible();
   await pressStats.getByRole('link').click();
   await expect(page.getByRole('heading', { name: 'Low Incline Dumbbell Press' })).toBeVisible();
-  await expect(page.getByText('Graf se ukáže po druhém tréninku tohoto cviku.')).toBeVisible();
+  // With or without "on this machine": a freshly reset database fills in the only machine linked to the exercise.
+  await expect(page.getByText(/Graf se ukáže po druhém tréninku tohoto cviku/)).toBeVisible();
   await expect(page.getByRole('list', { name: 'Tréninky cviku' }).getByRole('listitem')).toContainText('20 × 8 · 20 × 8 · 20 × 8');
   await page.getByRole('link', { name: 'Progres' }).first().click();
 
-  // The next workout carries the hint; the remembered bodyweight is prefilled.
+  // The next workout carries the goal; the remembered bodyweight is prefilled.
   await page.getByRole('link', { name: 'Trénink' }).click();
   // The plan list shows last time's numbers for exercises that have any.
   await expect(page.getByTestId('last-time').first()).toHaveText('Minule 20 kg × 8 / 8 / 8');
   await page.getByRole('button', { name: 'Začít trénink B' }).click();
-  await expect(press.getByTestId('suggestion')).toHaveText('Minule všechny série na horní hranici. Zkus přidat 2,5 kg.');
+  // Every set was at the top: more weight, back at the bottom of the range.
+  await expect(press.getByTestId('goal')).toContainText('22,5 kg × 6 / 6 / 6');
+  await expect(press.getByTestId('goal')).toContainText('Minule všechny série na horní hranici. Přidej 2,5 kg.');
   await pullUps.getByTestId('exercise-toggle').click();
   await expect(pullUps.getByTestId('previous')).toBeVisible();
-  await expect(pullUps.getByTestId('suggestion')).toHaveCount(0);
+  // One set was done, below the top: one more repetition in it, and the same work in the sets that were missing.
+  await expect(pullUps.getByTestId('goal')).toContainText('10 kg × 7 / 6 / 6');
+  await expect(pullUps.getByTestId('goal')).toContainText('Stejná váha, přidej opakování.');
   await press.getByTestId('exercise-toggle').click();
   await expect(page.getByLabel('Tělesná váha v kg')).toHaveValue('80');
   await expect(press.getByLabel('Váha, série 1')).toHaveValue('');
+  // The member's own step for the exercise moves the goal, and one tap fills the goal in.
+  await press.getByRole('button', { name: 'Další akce, Low Incline Dumbbell Press' }).click();
+  await press.getByRole('group', { name: 'Krok váhy, Low Incline Dumbbell Press' }).getByRole('button', { name: '1 kg', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expect(press.getByTestId('goal')).toContainText('21 kg × 6 / 6 / 6');
+  await press.getByRole('button', { name: 'Vyplnit cíl, série 1' }).click();
+  await expect(press.getByLabel('Váha, série 1')).toHaveValue('21');
+  await expect(press.getByLabel('Opakování, série 1')).toHaveValue('6');
   await page.getByRole('button', { name: 'Zahodit trénink' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Zahodit' }).click();
 

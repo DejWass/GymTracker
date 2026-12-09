@@ -1,5 +1,4 @@
 import type { TrackingType, WeightConvention } from '../plans/types';
-import type { Suggestion } from '../progress/stats';
 
 export interface SetTarget {
   sets: number;
@@ -54,16 +53,15 @@ export interface DraftExercise {
   assisted: boolean;
   /** Exercise id from the plan when this one is a substitution. */
   substitutedFrom: string | null;
-  /** Machine used today; starts as the one from last time, else the one linked to the exercise. Previous values and the hint belong to it. */
+  /** Machine used today; starts as the one from last time, else the one linked to the exercise. Previous values belong to it. */
   equipment?: string | null;
   equipmentId?: string | null;
   /** The lifter switched away from a machine (or from none) that had numbers for this exercise. */
   switchedFromHistory?: boolean;
   /** Ended by the lifter: the card is folded and open sets were dropped. */
   closed?: boolean;
+  /** Today's goal is worked out from these and the target; see `todaysGoal`. */
   previous: PreviousSet[];
-  /** Hint from the last session; never changes logged values by itself. */
-  suggestion: Suggestion | null;
   sets: DraftSet[];
 }
 

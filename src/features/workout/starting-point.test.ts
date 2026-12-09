@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Equipment } from '../equipment/types';
 import type { HistorySession, HistorySet } from '../history/types';
-import type { Suggestion } from '../progress/stats';
 import { withDefaultEquipment } from './starting-point';
 import type { PreviousSet } from './types';
 
@@ -22,7 +21,6 @@ const session = (completedAt: string, sets: HistorySet[]): HistorySession => ({
 const squat = { exerciseId: 'hack_squat', weightConvention: 'machine' as const };
 const rdl = { exerciseId: 'rdl', weightConvention: 'total' as const };
 const unassigned: PreviousSet[] = [{ weightKg: 100, reps: 12, rir: 2, equipment: null, equipmentId: null }];
-const increase: Suggestion = { kind: 'increase', byKg: 2.5 };
 
 describe('withDefaultEquipment', () => {
   const machines = [machine('hack', ['hack_squat']), machine('smith', ['rdl']), machine('rack', ['rdl'])];
@@ -30,25 +28,24 @@ describe('withDefaultEquipment', () => {
   it('fills in the only linked machine and keeps the numbers logged without one', () => {
     const start = withDefaultEquipment({
       machines, sessions: [], exercises: [squat, rdl],
-      previous: new Map([['hack_squat', unassigned]]), suggestions: new Map([['hack_squat', increase]]),
+      previous: new Map([['hack_squat', unassigned]]),
     });
     expect(start.defaultEquipment.get('hack_squat')).toEqual({ id: 'hack', name: 'Machine hack' });
     expect(start.previous.get('hack_squat')).toBe(unassigned);
-    expect(start.suggestions.get('hack_squat')).toEqual(increase);
     // Two linked machines and no favourite: left to the lifter.
     expect(start.defaultEquipment.has('rdl')).toBe(false);
   });
 
   it('picks the only favourite among several linked machines', () => {
     const start = withDefaultEquipment({
-      machines: [machine('smith', ['rdl'], true), machine('rack', ['rdl'])], sessions: [], exercises: [rdl], previous: new Map(), suggestions: new Map(),
+      machines: [machine('smith', ['rdl'], true), machine('rack', ['rdl'])], sessions: [], exercises: [rdl], previous: new Map(),
     });
     expect(start.defaultEquipment.get('rdl')?.id).toBe('smith');
   });
 
   it('leaves an exercise alone when last time names a machine', () => {
     const onSmith: PreviousSet[] = [{ weightKg: 80, reps: 9, rir: 2, equipment: 'Smith', equipmentId: 'eq-smith' }];
-    const start = withDefaultEquipment({ machines, sessions: [], exercises: [squat], previous: new Map([['hack_squat', onSmith]]), suggestions: new Map() });
+    const start = withDefaultEquipment({ machines, sessions: [], exercises: [squat], previous: new Map([['hack_squat', onSmith]]) });
     expect(start.defaultEquipment.size).toBe(0);
     expect(start.previous.get('hack_squat')).toBe(onSmith);
   });
@@ -59,16 +56,14 @@ describe('withDefaultEquipment', () => {
       session('2026-11-27T10:00:00.000Z', [set({ weightKg: 100, reps: 12 })]),
     ];
     const start = withDefaultEquipment({
-      machines, sessions, exercises: [squat], previous: new Map([['hack_squat', unassigned]]), suggestions: new Map([['hack_squat', increase]]),
+      machines, sessions, exercises: [squat], previous: new Map([['hack_squat', unassigned]]),
     });
     expect(start.previous.get('hack_squat')).toMatchObject([{ weightKg: 120, reps: 9, equipmentId: 'hack' }]);
-    // The hint belonged to the workout without a machine; the machine's own last workout earns none.
-    expect(start.suggestions.has('hack_squat')).toBe(false);
   });
 
   it('does nothing without the machine list (never loaded and offline)', () => {
     const previous = new Map([['hack_squat', unassigned]]);
-    const start = withDefaultEquipment({ machines: [], sessions: [], exercises: [squat], previous, suggestions: new Map() });
+    const start = withDefaultEquipment({ machines: [], sessions: [], exercises: [squat], previous });
     expect(start.defaultEquipment.size).toBe(0);
     expect(start.previous.get('hack_squat')).toBe(unassigned);
   });
@@ -79,10 +74,9 @@ describe('withDefaultEquipment', () => {
 
     it('wins over the machine from last time, whose numbers are then no baseline', () => {
       const sessions = [session('2026-11-27T10:00:00.000Z', [set({ weightKg: 120, reps: 9, equipment: 'Machine hack', equipmentId: 'hack' })])];
-      const start = withDefaultEquipment({ machines, sessions, exercises: [squat], previous: new Map([['hack_squat', onHack]]), suggestions: new Map([['hack_squat', increase]]), planned });
+      const start = withDefaultEquipment({ machines, sessions, exercises: [squat], previous: new Map([['hack_squat', onHack]]), planned });
       expect(start.plannedEquipment.get('hack_squat')).toEqual({ id: 'smith', name: 'Smith' });
       expect(start.previous.get('hack_squat')).toEqual([]);
-      expect(start.suggestions.has('hack_squat')).toBe(false);
     });
 
     it('brings its own history, or the numbers logged without a machine until it has one', () => {
@@ -91,20 +85,18 @@ describe('withDefaultEquipment', () => {
         session('2026-11-24T10:00:00.000Z', [set({ weightKg: 100, reps: 12 })]),
         session('2026-11-27T10:00:00.000Z', [set({ weightKg: 120, reps: 9, equipment: 'Machine hack', equipmentId: 'hack' })]),
       ];
-      const own = withDefaultEquipment({ machines, sessions, exercises: [squat], previous: new Map([['hack_squat', onHack]]), suggestions: new Map(), planned });
+      const own = withDefaultEquipment({ machines, sessions, exercises: [squat], previous: new Map([['hack_squat', onHack]]), planned });
       expect(own.previous.get('hack_squat')).toMatchObject([{ weightKg: 80, reps: 12, equipmentId: 'smith' }]);
-      expect(own.suggestions.get('hack_squat')).toEqual(increase);
 
-      const inherited = withDefaultEquipment({ machines, sessions: sessions.slice(1), exercises: [squat], previous: new Map([['hack_squat', onHack]]), suggestions: new Map(), planned });
+      const inherited = withDefaultEquipment({ machines, sessions: sessions.slice(1), exercises: [squat], previous: new Map([['hack_squat', onHack]]), planned });
       expect(inherited.previous.get('hack_squat')).toMatchObject([{ weightKg: 100, reps: 12, equipmentId: null }]);
     });
 
     it('changes nothing when last time was already on it, and applies without any history', () => {
       const onSmith: PreviousSet[] = [{ weightKg: 80, reps: 9, rir: 2, equipment: 'Smith', equipmentId: 'smith' }];
-      const same = withDefaultEquipment({ machines, sessions: [], exercises: [squat], previous: new Map([['hack_squat', onSmith]]), suggestions: new Map([['hack_squat', increase]]), planned });
+      const same = withDefaultEquipment({ machines, sessions: [], exercises: [squat], previous: new Map([['hack_squat', onSmith]]), planned });
       expect(same.previous.get('hack_squat')).toBe(onSmith);
-      expect(same.suggestions.get('hack_squat')).toEqual(increase);
-      const fresh = withDefaultEquipment({ machines, sessions: [], exercises: [squat, rdl], previous: new Map(), suggestions: new Map(), planned });
+      const fresh = withDefaultEquipment({ machines, sessions: [], exercises: [squat, rdl], previous: new Map(), planned });
       expect(fresh.plannedEquipment.get('hack_squat')?.id).toBe('smith');
       expect(fresh.plannedEquipment.has('rdl')).toBe(false);
     });

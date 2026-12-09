@@ -321,14 +321,13 @@ describe('RIR unknown and equipment', () => {
     const previous: PreviousSet[] = [{ weightKg: 100, reps: 10, rir: 2, equipment: 'Hammer Strength', equipmentId: 'eq-hammer' }];
     let draft = start(previous);
     const squat = draft.exercises[0]!;
-    draft = { ...draft, exercises: [{ ...squat, suggestion: { kind: 'increase', byKg: 2.5 } }] };
     draft = updateSet(draft, squat.key, squat.sets[0]!.id, { weightKg: 60, reps: 12 });
 
     // Choosing the same machine again changes nothing.
     expect(setEquipment(draft, squat.key, hammer)).toBe(draft);
 
     const switched = setEquipment(draft, squat.key, smith);
-    expect(switched.exercises[0]).toMatchObject({ equipment: 'Smith', equipmentId: 'eq-smith', previous: [], suggestion: null, switchedFromHistory: true });
+    expect(switched.exercises[0]).toMatchObject({ equipment: 'Smith', equipmentId: 'eq-smith', previous: [], switchedFromHistory: true });
     // Nothing was left behind when the exercise had no numbers at all.
     const fresh = start();
     expect(setEquipment(fresh, fresh.exercises[0]!.key, smith).exercises[0]).toMatchObject({ equipmentId: 'eq-smith', switchedFromHistory: false });
@@ -337,7 +336,7 @@ describe('RIR unknown and equipment', () => {
     expect(switched.exercises[0]!.sets[0]).toMatchObject({ weightKg: 60, reps: 12 });
 
     const onSmith: PreviousSet[] = [{ weightKg: 80, reps: 9, rir: 2, equipment: 'Smith', equipmentId: 'eq-smith' }];
-    const loaded = setPrevious(switched, squat.key, onSmith, null);
+    const loaded = setPrevious(switched, squat.key, onSmith);
     expect(previousFor(loaded.exercises[0]!, squat.sets[1]!.id)).toMatchObject({ weightKg: 80, reps: 9 });
     expect(loaded.exercises[0]!.sets[0]).toMatchObject({ weightKg: 60, reps: 12 });
   });
@@ -477,7 +476,7 @@ describe('holds', () => {
     const key = draft.exercises[0]!.key;
     expect(draft.exercises[0]!.assisted).toBe(false);
     expect(setAssisted(draft, key, true).exercises[0]!.assisted).toBe(false);
-    expect(setPrevious(draft, key, negative, null).exercises[0]!.assisted).toBe(false);
+    expect(setPrevious(draft, key, negative).exercises[0]!.assisted).toBe(false);
   });
 });
 
@@ -501,12 +500,12 @@ describe('adding an exercise during the workout', () => {
     expect(remainingSetCount(empty)).toBe(0);
 
     const previous: PreviousSet[] = [{ weightKg: 150, reps: 10, rir: 2 }];
-    let draft = addExercise(empty, { key: 'k1', exercise: legPress, target: targetFor([], legPress), previous, suggestion: { kind: 'increase', byKg: 2.5 }, defaultEquipment: { id: 'eq-press', name: 'Leg Press 45' }, newId });
+    let draft = addExercise(empty, { key: 'k1', exercise: legPress, target: targetFor([], legPress), previous, defaultEquipment: { id: 'eq-press', name: 'Leg Press 45' }, newId });
     draft = addExercise(draft, { key: 'k2', exercise: hold, target: targetFor([], hold), previous: [], newId });
     expect(draft.exercises.map((e) => [e.key, e.name, e.sets.length, e.supersetKey, e.substitutedFrom])).toEqual([['k1', 'Leg Press', 3, null, null], ['k2', 'Hold', 3, null, null]]);
-    expect(draft.exercises[0]).toMatchObject({ equipment: 'Leg Press 45', equipmentId: 'eq-press', suggestion: { kind: 'increase', byKg: 2.5 }, skipped: false });
+    expect(draft.exercises[0]).toMatchObject({ equipment: 'Leg Press 45', equipmentId: 'eq-press', skipped: false });
     expect(previousFor(draft.exercises[0]!, draft.exercises[0]!.sets[0]!.id)).toMatchObject({ weightKg: 150, reps: 10 });
-    expect(draft.exercises[1]).toMatchObject({ trackingType: 'duration', assisted: false, suggestion: null });
+    expect(draft.exercises[1]).toMatchObject({ trackingType: 'duration', assisted: false });
 
     // Logged and saved like any planned exercise.
     draft = toggleSetCompleted(draft, 'k1', draft.exercises[0]!.sets[0]!.id, NOW);

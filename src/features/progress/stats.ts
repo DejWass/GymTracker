@@ -187,78 +187,17 @@ export function weeklySetsByMuscle(
   };
 }
 
-// --- Progression ------------------------------------------------------------
-
-/** Smallest step per convention. Not yet configurable by the user. */
-export const INCREMENT_KG: Record<WeightConvention, number> = {
-  per_hand: 2.5,
-  total: 2.5,
-  machine: 2.5,
-  added_load: 2.5,
-  assisted_load: 2.5,
-};
-
-export type Suggestion = { kind: 'increase' | 'reduceAssistance'; byKg: number };
-
-const num = (value: unknown): number | null => (typeof value === 'number' ? value : null);
+// --- Last time -------------------------------------------------------------
 
 /**
- * A suggestion only when the last session leaves no doubt: every prescribed working set was done,
- * each reached the upper rep target, and each has a logged RIR at or above the prescribed minimum.
- * Anything missing (a skipped set, no RIR) means no suggestion. It never changes logged values.
- */
-export function suggestProgression(lastSets: readonly HistorySet[]): Suggestion | null {
-  const working = lastSets.filter((s) => !s.warmup && s.dropSet !== true);
-  const first = working[0];
-  if (!first) return null;
-  const prescribed = num(first.target.sets);
-  const repsMax = num(first.target.reps_max);
-  const rirMin = num(first.target.rir_min);
-  if (prescribed === null || repsMax === null || rirMin === null || first.target.skipped === true) return null;
-  if (working.length < prescribed || working.some((s) => !s.completed)) return null;
-  // A timed exercise is at the top when every hold reached the upper target in seconds; holds are not rated by RIR.
-  const timed = first.trackingType === 'duration';
-  const allAtTop = timed
-    ? working.every((s) => s.durationSeconds !== null && s.durationSeconds >= repsMax && s.weightKg !== null)
-    : working.every((s) => s.reps !== null && s.reps >= repsMax && s.rir !== null && s.rir >= rirMin && s.weightKg !== null);
-  if (!allAtTop) return null;
-  const byKg = INCREMENT_KG[first.weightConvention];
-  const assisted =
-    first.weightConvention === 'assisted_load' || (first.weightConvention === 'added_load' && working.some((s) => (s.weightKg ?? 0) < 0));
-  // Nothing left to take off: unassisted is the next step, not a smaller number.
-  if (first.weightConvention === 'assisted_load' && working.every((s) => s.weightKg === 0)) return null;
-  return { kind: assisted ? 'reduceAssistance' : 'increase', byKg };
-}
-
-/** Suggestion per exercise id from the most recent session that contains it under the same convention. */
-export function suggestionsFor(
-  sessions: readonly HistorySession[],
-  exercises: ReadonlyArray<{ exerciseId: string; weightConvention: WeightConvention }>,
-): Map<string, Suggestion> {
-  const newestFirst = [...sessions].sort((a, b) => Date.parse(b.completedAt) - Date.parse(a.completedAt));
-  const result = new Map<string, Suggestion>();
-  for (const exercise of exercises) {
-    for (const session of newestFirst) {
-      const sets = session.sets.filter((s) => s.exerciseId === exercise.exerciseId && s.weightConvention === exercise.weightConvention);
-      if (sets.length === 0) continue;
-      const suggestion = suggestProgression(sets);
-      if (suggestion) result.set(exercise.exerciseId, suggestion);
-      break;
-    }
-  }
-  return result;
-}
-
-/**
- * What was done the last time this exercise was performed on this machine (null: without one), and the
- * hint that follows from it. Empty when the machine is new for the exercise: numbers from another
- * machine are not a baseline.
+ * What was done the last time this exercise was performed on this machine (null: without one).
+ * Empty when the machine is new for the exercise: numbers from another machine are not a baseline.
  */
 export function lastOnEquipment(
   sessions: readonly HistorySession[],
   exercise: { exerciseId: string; weightConvention: WeightConvention },
   equipmentId: string | null,
-): { previous: Array<Pick<HistorySet, 'weightKg' | 'reps' | 'durationSeconds' | 'rir' | 'rirUnknown' | 'equipment' | 'equipmentId'>>; suggestion: Suggestion | null } {
+): { previous: Array<Pick<HistorySet, 'weightKg' | 'reps' | 'durationSeconds' | 'rir' | 'rirUnknown' | 'equipment' | 'equipmentId'>> } {
   const newestFirst = [...sessions].sort((a, b) => Date.parse(b.completedAt) - Date.parse(a.completedAt));
   for (const session of newestFirst) {
     const sets = session.sets.filter(
@@ -268,10 +207,9 @@ export function lastOnEquipment(
     if (done.length === 0) continue;
     return {
       previous: done.map((s) => ({ weightKg: s.weightKg, reps: s.reps, durationSeconds: s.durationSeconds ?? null, rir: s.rir, rirUnknown: s.rirUnknown, equipment: s.equipment, equipmentId: s.equipmentId })),
-      suggestion: suggestProgression(sets),
     };
   }
-  return { previous: [], suggestion: null };
+  return { previous: [] };
 }
 
 /**
