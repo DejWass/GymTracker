@@ -15,7 +15,7 @@ export const STALL_SESSIONS = 3;
 const DELOAD_FACTOR = 0.9;
 const HOLD_STEP_SECONDS = 5;
 
-export type GoalKind = 'addWeight' | 'lessAssistance' | 'addReps' | 'holdLonger' | 'keepReserve' | 'allSets' | 'deload';
+export type GoalKind = 'addWeight' | 'lessAssistance' | 'addReps' | 'holdLonger' | 'keepReserve' | 'allSets' | 'levelUp' | 'deload';
 
 /** What to aim for today, set by set. A hint only: it never fills in or changes logged values by itself. */
 export interface Goal {
@@ -60,6 +60,9 @@ function lighter(kg: number, stepKg: number): number | null {
  * - RIR decides only where it was logged: a set without it is judged by its repetitions alone.
  * - At the top but with less in reserve than prescribed: the same again, with the reserve.
  * - Standing still (`stalled`): about a tenth off and up again. Not for assistance or holds.
+ * - The load went up during last time's workout and never back down (25, 27.5, 27.5): every set
+ *   aims at the hardest load, building on the sets done with it; the others aim at the fewest
+ *   repetitions reached there. Loads that went down (a back-off set) are kept set by set.
  * - Null when last time gives nothing to build on.
  */
 export function todaysGoal(input: GoalInput): Goal | null {
@@ -69,8 +72,16 @@ export function todaysGoal(input: GoalInput): Goal | null {
   if (!last) return null;
   const timed = input.trackingType === 'duration';
   const amount = (s: PreviousSet) => (timed ? (s.durationSeconds ?? null) : s.reps);
-  // A set missing last time is aimed at what the last done one reached.
-  const base = Array.from({ length: count }, (_, i) => previous[i] ?? last);
+  // Less assistance is the harder set; a negative added load is assistance too, and there more is harder as well.
+  const harder = (a: number, b: number) => (input.weightConvention === 'assisted_load' ? a < b : a > b);
+  const loads = previous.map((s) => s.weightKg);
+  const climbed =
+    loads.every((kg) => kg !== null) && loads.some((kg) => kg !== loads[0]) && loads.every((kg, i) => i === 0 || !harder(loads[i - 1]!, kg!));
+  // After a climb only the sets on the hardest load (the last one's) are built on.
+  const done = climbed ? previous.filter((s) => s.weightKg === last.weightKg) : previous;
+  // A set missing last time is aimed at what the last done one reached; after a climb, at the fewest reached on that load.
+  const filler = climbed ? done.reduce((a, b) => ((amount(b) ?? 0) < (amount(a) ?? 0) ? b : a)) : last;
+  const base = Array.from({ length: count }, (_, i) => done[i] ?? filler);
   if (base.some((s) => amount(s) === null || (!timed && s.weightKg === null))) return null;
 
   const withAmount = (weightKg: number | null, value: number): PreviousSet => ({
@@ -79,7 +90,7 @@ export function todaysGoal(input: GoalInput): Goal | null {
     durationSeconds: timed ? value : null,
     rir: null,
   });
-  const complete = previous.length >= count;
+  const complete = done.length >= count;
   const atTop = complete && base.every((s) => amount(s)! >= target.repsMax);
   const assisted = input.weightConvention === 'assisted_load' || base.some((s) => (s.weightKg ?? 0) < 0);
 
@@ -107,11 +118,11 @@ export function todaysGoal(input: GoalInput): Goal | null {
   let raised = false;
   const sets = base.map((s, i) => {
     const value = amount(s)!;
-    if (i >= previous.length || value >= target.repsMax) return withAmount(s.weightKg, value);
+    if (i >= done.length || value >= target.repsMax) return withAmount(s.weightKg, value);
     raised = true;
     return withAmount(s.weightKg, timed ? Math.min(target.repsMax, value + HOLD_STEP_SECONDS) : value + 1);
   });
-  return { kind: raised ? (timed ? 'holdLonger' : 'addReps') : 'allSets', sets };
+  return { kind: climbed && !complete ? 'levelUp' : raised ? (timed ? 'holdLonger' : 'addReps') : 'allSets', sets };
 }
 
 /** The goal for the working set at `index` (0-based); sets beyond the prescription aim at the last one. */
@@ -163,6 +174,8 @@ export function goalReason(goal: Goal, target: Pick<SetTarget, 'rirMin'>): strin
       return `Opakování už máš, minule ale bez rezervy. Zopakuj to s RIR aspoň ${target.rirMin}.`;
     case 'allSets':
       return 'Minule chyběla série. Dnes udělej všechny.';
+    case 'levelUp':
+      return 'Minule šla zátěž během tréninku nahoru. Dnes všechny série na té těžší.';
     case 'deload':
       return 'Tři tréninky bez posunu. Uber váhu a jdi znovu nahoru.';
   }
@@ -179,6 +192,8 @@ export function goalNote(goal: Goal, target: Pick<SetTarget, 'rirMin'>): string 
       return `RIR ≥ ${target.rirMin}`;
     case 'allSets':
       return 'všechny série';
+    case 'levelUp':
+      return 'vše na těžší';
     case 'deload':
       return 'bez posunu, uber';
     case 'addReps':

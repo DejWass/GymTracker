@@ -14,8 +14,30 @@ describe('todaysGoal', () => {
     const result = goal([done(60, 10), done(60, 9), done(60, 8)]);
     expect(result?.kind).toBe('addReps');
     expect(values([done(60, 10), done(60, 9), done(60, 8)])).toEqual([[60, 10], [60, 10], [60, 9]]);
-    // Below the range it still climbs by one, and each set keeps its own weight.
+    // Below the range it still climbs by one, and with back-off sets each set keeps its own weight.
     expect(values([done(70, 6), done(65, 7), done(60, 12)])).toEqual([[70, 7], [65, 8], [60, 12]]);
+    expect(values([done(25, 8), done(27.5, 7), done(25, 7)])).toEqual([[25, 9], [27.5, 8], [25, 8]]);
+  });
+
+  it('after a climb during the workout, aims every set at the hardest load', () => {
+    const narrow = { target: { sets: 3, repsMin: 6, repsMax: 8, rirMin: 1 } };
+    // Built on the sets done with it; the first set takes the fewest repetitions reached there.
+    const climbed = [done(25, 8), done(27.5, 8), done(27.5, 7)];
+    expect(goal(climbed, narrow)?.kind).toBe('levelUp');
+    expect(values(climbed, narrow)).toEqual([[27.5, 8], [27.5, 8], [27.5, 7]]);
+    expect(goalNote(goal(climbed, narrow)!, narrow.target)).toBe('vše na těžší');
+    expect(values([done(20, 8), done(22.5, 8), done(25, 6)], narrow)).toEqual([[25, 7], [25, 6], [25, 6]]);
+    // All at the top on the hardest load is still not three sets there: the same, not the next step.
+    expect(values([done(25, 8), done(27.5, 8), done(27.5, 8)], narrow)).toEqual([[27.5, 8], [27.5, 8], [27.5, 8]]);
+    expect(goal([done(25, 8), done(27.5, 8), done(27.5, 8)], narrow)?.kind).toBe('levelUp');
+    // Enough sets on the hardest load: the usual rules from there on.
+    const four = [done(25, 8), done(27.5, 8), done(27.5, 8), done(27.5, 8)];
+    expect(goal(four, narrow)?.kind).toBe('addWeight');
+    expect(values(four, narrow)).toEqual([[30, 6], [30, 6], [30, 6]]);
+    // Less assistance is the harder load.
+    expect(values([done(30, 8), done(25, 8), done(25, 7)], { ...narrow, weightConvention: 'assisted_load' })).toEqual([[25, 8], [25, 8], [25, 7]]);
+    expect(values([done(25, 8), done(30, 8), done(30, 7)], { ...narrow, weightConvention: 'assisted_load' })).toEqual([[25, 8], [30, 8], [30, 8]]);
+    expect(values([done(-20, 8), done(-10, 8), done(-10, 7)], { ...narrow, weightConvention: 'added_load' })).toEqual([[-10, 8], [-10, 8], [-10, 7]]);
   });
 
   it('adds the step and goes back to the bottom of the range once every set is at the top', () => {

@@ -432,6 +432,13 @@ Beze změny dat a pravidel, jen jak se to ovládá.
   „RIR ≥ 1", „všechny série", „bez posunu, uber"). Celá věta zůstává pro čtečky obrazovky. Řádky sérií
   a tlačítko „Cíl …" dál píšou „kg".
 
+- **Váha zvednutá během tréninku (2026-12-10, na Davidův podnět):** když zátěž v minulém tréninku šla
+  od série k sérii jen nahoru (25, 27,5, 27,5), cíl míří všechny série na tu nejtěžší. Staví na sériích,
+  které na ní proběhly (+1 opakování, kde nejsou nahoře), a ostatní dostanou nejnižší počet, který na ní
+  padl: z 25×8 · 27,5×8 · 27,5×7 je cíl 27,5×8 · 27,5×8 · 27,5×7. Další krok váhy přijde, až je na
+  nejtěžší zátěži odcvičený plný počet sérií na horní hranici. Když zátěž někde klesla (odlehčená série),
+  platí dál pravidlo po sériích. U dopomoci je těžší menší dopomoc.
+
 ## Otevřené
 
 - Sdílení je jeden přepínač na profil, platí pro všechny skupiny uživatele.
