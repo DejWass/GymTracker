@@ -19,3 +19,15 @@ export function formatPreviousSets(sets: readonly PreviousSet[]): string {
   if (sameWeight) return `${weight(sets[0]!.weightKg)} kg${suffix} × ${sets.map(reps).join(' / ')}`;
   return sets.map((s) => `${weight(s.weightKg)} kg × ${reps(s)}`).join(' · ') + suffix;
 }
+
+/**
+ * One set in the short form of the card, where the unit is on the field right below: "27,5×8",
+ * a hold "10×40 s", a hold without load "40 s". Split into its parts so a changed one can be marked.
+ */
+export function compactSet(set: PreviousSet): { weight: string | null; amount: string } {
+  const timed = set.durationSeconds != null;
+  return {
+    weight: timed && !set.weightKg ? null : set.weightKg === null ? '–' : formatNumber(Math.abs(set.weightKg)),
+    amount: timed ? `${set.durationSeconds} s` : String(set.reps ?? '–'),
+  };
+}

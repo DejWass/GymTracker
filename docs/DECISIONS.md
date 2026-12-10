@@ -425,6 +425,13 @@ Beze změny dat a pravidel, jen jak se to ovládá.
   (Přehled, Nastavení). Bez připojení tedy platí na tomhle telefonu a jinde až po odeslání; appka o čekajícím
   odeslání nic nehlásí.
 
+- **Kompaktní podoba (2026-12-10, David vybral ze tří návrhů):** „Minule" a „Cíl" jsou dva řádky pod sebou
+  ve tvaru `25×8 · 27,5×8 · 27,5×7`, každá série zvlášť. Jednotka „kg" tu není (je u pole váhy hned pod
+  tím), název stroje u „Minule" taky ne (je ve výběru stroje pod tím). V cíli jsou podbarvená čísla, která
+  se proti minulu mění; místo věty je za řádkem jen krátká poznámka tam, kde čísla nestačí („+2,5 kg",
+  „RIR ≥ 1", „všechny série", „bez posunu, uber"). Celá věta zůstává pro čtečky obrazovky. Řádky sérií
+  a tlačítko „Cíl …" dál píšou „kg".
+
 ## Otevřené
 
 - Sdílení je jeden přepínač na profil, platí pro všechny skupiny uživatele.

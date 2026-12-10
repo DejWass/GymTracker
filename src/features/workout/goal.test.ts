@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HistorySession, HistorySet } from '../history/types';
-import { goalForSet, goalReason, isStalled, todaysGoal, toStep, type GoalInput } from './goal';
+import { goalForSet, goalNote, goalReason, isStalled, todaysGoal, toStep, type GoalInput } from './goal';
 import type { PreviousSet } from './types';
 
 const target = { sets: 3, repsMin: 8, repsMax: 10, rirMin: 1 };
@@ -93,6 +93,16 @@ describe('todaysGoal', () => {
     const result = goal([done(60, 10), done(60, 9), done(60, 8)])!;
     expect(goalForSet(result, 1)).toMatchObject({ weightKg: 60, reps: 10 });
     expect(goalForSet(result, 5)).toMatchObject({ weightKg: 60, reps: 9 });
+  });
+});
+
+describe('goalNote', () => {
+  it('names what the marked numbers do not say by themselves', () => {
+    expect(goalNote(goal([done(60, 10), done(60, 10), done(60, 10)])!, target)).toBe('+2,5 kg');
+    expect(goalNote(goal([done(60, 10, 0), done(60, 10, 0), done(60, 10, 0)])!, target)).toBe('RIR ≥ 1');
+    expect(goalNote(goal([done(60, 8), done(60, 7), done(60, 6)], { stalled: true })!, target)).toBe('bez posunu, uber');
+    expect(goalNote(goal([done(60, 10), done(60, 10)])!, target)).toBe('všechny série');
+    expect(goalNote(goal([done(60, 10), done(60, 9), done(60, 8)])!, target)).toBeNull();
   });
 });
 

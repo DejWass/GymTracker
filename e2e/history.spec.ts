@@ -139,13 +139,12 @@ test('history, progress, today\'s goal, edit, export and delete', async ({ page 
   await expect(page.getByTestId('last-time').first()).toHaveText('Minule 20 kg × 8 / 8 / 8');
   await page.getByRole('button', { name: 'Začít trénink B' }).click();
   // Every set was at the top: more weight, back at the bottom of the range.
-  await expect(press.getByTestId('goal')).toContainText('22,5 kg × 6 / 6 / 6');
-  await expect(press.getByTestId('goal')).toContainText('Minule všechny série na horní hranici. Přidej 2,5 kg.');
+  await expect(press.getByTestId('goal')).toContainText('22,5×6 · 22,5×6 · 22,5×6');
+  await expect(press.getByTestId('goal')).toContainText('+2,5 kg');
   await pullUps.getByTestId('exercise-toggle').click();
   await expect(pullUps.getByTestId('previous')).toBeVisible();
   // One set was done, below the top: one more repetition in it, and the same work in the sets that were missing.
-  await expect(pullUps.getByTestId('goal')).toContainText('10 kg × 7 / 6 / 6');
-  await expect(pullUps.getByTestId('goal')).toContainText('Stejná váha, přidej opakování.');
+  await expect(pullUps.getByTestId('goal')).toContainText('10×7 · 10×6 · 10×6');
   await press.getByTestId('exercise-toggle').click();
   await expect(page.getByLabel('Tělesná váha v kg')).toHaveValue('80');
   await expect(press.getByLabel('Váha, série 1')).toHaveValue('');
@@ -153,7 +152,7 @@ test('history, progress, today\'s goal, edit, export and delete', async ({ page 
   await press.getByRole('button', { name: 'Další akce, Low Incline Dumbbell Press' }).click();
   await press.getByRole('group', { name: 'Krok váhy, Low Incline Dumbbell Press' }).getByRole('button', { name: '1 kg', exact: true }).click();
   await page.keyboard.press('Escape');
-  await expect(press.getByTestId('goal')).toContainText('21 kg × 6 / 6 / 6');
+  await expect(press.getByTestId('goal')).toContainText('21×6 · 21×6 · 21×6');
   await press.getByRole('button', { name: 'Vyplnit cíl, série 1' }).click();
   await expect(press.getByLabel('Váha, série 1')).toHaveValue('21');
   await expect(press.getByLabel('Opakování, série 1')).toHaveValue('6');
@@ -193,7 +192,7 @@ test('history, progress, today\'s goal, edit, export and delete', async ({ page 
   await expect(page.getByTestId('next-day')).toHaveText('Trénink A');
   await expect(sync).toHaveCount(0, { timeout: 15_000 });
   await page.getByRole('button', { name: 'Začít trénink A' }).click();
-  await expect(press).not.toContainText('Minulý trénink');
+  await expect(press.getByTestId('previous')).toHaveCount(0);
 });
 
 test('a workout finished offline shows in history as pending and can be deleted before it is ever sent', async ({ page, context }) => {

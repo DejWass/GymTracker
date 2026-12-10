@@ -10,8 +10,8 @@ import type { WeightConvention } from '../plans/types';
 import { EquipmentList } from '../equipment/EquipmentList';
 import { Sheet } from '../../ui/ConfirmDialog';
 import { canComplete, isTimed, isWorkingSet, previousFor, type ChosenEquipment } from './draft';
-import { formatPreviousSets } from './format';
-import { DEFAULT_STEP_KG, goalForSet, goalReason, STEP_CHOICES_KG, todaysGoal } from './goal';
+import { compactSet, formatPreviousSets } from './format';
+import { DEFAULT_STEP_KG, goalForSet, goalNote, goalReason, STEP_CHOICES_KG, todaysGoal } from './goal';
 import type { CatalogExercise, DraftExercise, DraftSet, PreviousSet } from './types';
 
 const weightHeading: Record<WeightConvention, string> = {
@@ -87,12 +87,10 @@ export function ExerciseCard({
   const [chosenSetId, setChosenSetId] = useState<string | null>(null);
   const [pickingEquipment, setPickingEquipment] = useState(false);
 
-  const previousLine = formatPreviousSets(exercise.previous);
   const working = exercise.sets.filter(isWorkingSet);
   const doneWorking = working.filter((s) => s.completed);
   const warmups = exercise.sets.filter((s) => s.warmup).length;
   const allDone = !exercise.skipped && working.length > 0 && doneWorking.length === working.length;
-  const previousEquipment = exercise.previous.find((p) => p.equipment)?.equipment ?? null;
   const equipment = exercise.equipment ?? null;
   const timed = isTimed(exercise);
   const targetText = `${target.sets} × ${target.repsMin}–${target.repsMax}${timed ? ' s' : ''}`;
@@ -350,20 +348,29 @@ export function ExerciseCard({
           </div>
         ) : (
           <>
-            {previousLine && (
-              <div className="flex items-baseline gap-2 text-sm" data-testid="previous">
-                <p className="shrink-0 text-xs text-zinc-400">Minulý trénink{previousEquipment ? ` · ${previousEquipment}` : ''}</p>
-                <p className="font-semibold tabular-nums">{previousLine}</p>
-              </div>
-            )}
-            {goal && (
-              <div className="rounded-lg bg-emerald-500/10 px-2.5 py-1.5 text-emerald-200" data-testid="goal">
-                <p className="flex items-baseline gap-2 text-sm">
-                  <Target aria-hidden className="size-4 shrink-0 self-center" />
-                  <span className="shrink-0 text-xs">Cíl na dnešek</span>
-                  <span className="font-semibold tabular-nums">{formatPreviousSets(goal.sets)}</span>
-                </p>
-                <p className="text-xs">{goalReason(goal, target)}</p>
+            {(exercise.previous.length > 0 || goal) && (
+              <div className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-0.5 text-sm">
+                {exercise.previous.length > 0 && (
+                  <>
+                    <p className="text-xs text-zinc-400">Minule</p>
+                    <p className="font-semibold tabular-nums" data-testid="previous">
+                      <SetsLine sets={exercise.previous} />
+                    </p>
+                  </>
+                )}
+                {goal && (
+                  <>
+                    <p className="flex items-center gap-1 self-center text-xs text-emerald-300">
+                      <Target aria-hidden className="size-3.5 shrink-0" />
+                      Cíl
+                    </p>
+                    <p className="font-semibold text-emerald-200 tabular-nums" data-testid="goal">
+                      <SetsLine sets={goal.sets} changedFrom={exercise.previous} />
+                      {goalNote(goal, target) && <span className="ml-2 text-xs font-normal whitespace-nowrap">{goalNote(goal, target)}</span>}
+                      <span className="sr-only"> {goalReason(goal, target)}</span>
+                    </p>
+                  </>
+                )}
               </div>
             )}
 
@@ -377,7 +384,7 @@ export function ExerciseCard({
               <span className={`min-w-0 flex-1 truncate ${equipment ? '' : 'text-zinc-400'}`}>{equipment ?? 'Neuvedeno'}</span>
               <ChevronDown aria-hidden className="size-4 shrink-0 text-zinc-400" />
             </button>
-            {exercise.equipmentId && !previousLine && exercise.switchedFromHistory === true && (
+            {exercise.equipmentId && exercise.previous.length === 0 && exercise.switchedFromHistory === true && (
               <p className="text-xs text-zinc-400" data-testid="first-time">
                 Na tomhle stroji poprvé: minulé hodnoty z jiného stroje se nepočítají.
               </p>
@@ -496,6 +503,36 @@ export function ExerciseCard({
         )}
       </div>
     </section>
+  );
+}
+
+const changedMark = 'rounded bg-emerald-500/25 px-1';
+
+/**
+ * Sets in the short form, "25×8 · 27,5×8": the unit is on the weight field right below. With
+ * `changedFrom`, the numbers that differ from the set at the same place there are marked.
+ */
+function SetsLine({ sets, changedFrom }: { sets: readonly PreviousSet[]; changedFrom?: readonly PreviousSet[] }) {
+  const assisted = sets.some((s) => (s.weightKg ?? 0) < 0);
+  return (
+    <>
+      {sets.map((set, index) => {
+        const now = compactSet(set);
+        const before = changedFrom?.[index] ? compactSet(changedFrom[index]) : null;
+        return (
+          <span key={index} className="whitespace-nowrap">
+            {index > 0 && ' · '}
+            {now.weight !== null && (
+              <>
+                <span className={before && before.weight !== now.weight ? changedMark : undefined}>{now.weight}</span>×
+              </>
+            )}
+            <span className={before && before.amount !== now.amount ? changedMark : undefined}>{now.amount}</span>
+          </span>
+        );
+      })}
+      {assisted && ' dopomoc'}
+    </>
   );
 }
 

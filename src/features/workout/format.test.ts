@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatPreviousSets } from './format';
+import { compactSet, formatPreviousSets } from './format';
 
 describe('formatPreviousSets', () => {
   it('collapses equal weights into one line', () => {
@@ -15,5 +15,15 @@ describe('formatPreviousSets', () => {
     expect(formatPreviousSets([{ weightKg: -20, reps: 6, rir: 1 }, { weightKg: -20, reps: 5, rir: 1 }])).toBe('20 kg dopomoc × 6 / 5');
     expect(formatPreviousSets([{ weightKg: null, reps: null, rir: null }])).toBe('– kg × –');
     expect(formatPreviousSets([])).toBe('');
+  });
+});
+
+describe('compactSet', () => {
+  it('drops the unit and splits weight from repetitions or seconds', () => {
+    expect(compactSet({ weightKg: 27.5, reps: 8, rir: 1 })).toEqual({ weight: '27,5', amount: '8' });
+    expect(compactSet({ weightKg: -20, reps: 6, rir: null })).toEqual({ weight: '20', amount: '6' });
+    expect(compactSet({ weightKg: 10, reps: null, durationSeconds: 40, rir: null })).toEqual({ weight: '10', amount: '40 s' });
+    expect(compactSet({ weightKg: 0, reps: null, durationSeconds: 40, rir: null })).toEqual({ weight: null, amount: '40 s' });
+    expect(compactSet({ weightKg: null, reps: null, rir: null })).toEqual({ weight: '–', amount: '–' });
   });
 });

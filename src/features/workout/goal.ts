@@ -167,3 +167,22 @@ export function goalReason(goal: Goal, target: Pick<SetTarget, 'rirMin'>): strin
       return 'Tři tréninky bez posunu. Uber váhu a jdi znovu nahoru.';
   }
 }
+
+/** The same in a few characters, next to the numbers; null where the marked numbers say it all. */
+export function goalNote(goal: Goal, target: Pick<SetTarget, 'rirMin'>): string | null {
+  switch (goal.kind) {
+    case 'addWeight':
+      return `+${formatNumber(goal.byKg ?? DEFAULT_STEP_KG)} kg`;
+    case 'lessAssistance':
+      return `−${formatNumber(goal.byKg ?? DEFAULT_STEP_KG)} kg dopomoci`;
+    case 'keepReserve':
+      return `RIR ≥ ${target.rirMin}`;
+    case 'allSets':
+      return 'všechny série';
+    case 'deload':
+      return 'bez posunu, uber';
+    case 'addReps':
+    case 'holdLonger':
+      return null;
+  }
+}

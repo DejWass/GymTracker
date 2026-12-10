@@ -180,12 +180,12 @@ test('log a workout, survive a reload, finish, and see previous values next time
   // Next workout offers the previous values and adopts them on a single tap.
   await page.getByRole('button', { name: 'Začít trénink B' }).click();
   // By test id: the label also names the machine when the database links exactly one to the exercise.
-  await expect(press.getByTestId('previous')).toContainText('22,5 kg × 8');
+  await expect(press.getByTestId('previous')).toContainText('22,5×8');
   await expect(press.getByLabel('Váha, série 1')).toHaveAttribute('placeholder', '22,5');
   await press.getByRole('button', { name: 'Hotovo, série 1' }).click();
   await expect(press.getByTestId('set-row').first()).toContainText('22,5 kg × 8');
   // Skipped exercise left no previous values behind.
-  await expect(page.getByRole('region', { name: 'Hack Squat' })).not.toContainText('Minulý trénink');
+  await expect(page.getByRole('region', { name: 'Hack Squat' }).getByTestId('previous')).toHaveCount(0);
 
   // Dashboard offers to resume; discarding needs a confirmation.
   await page.getByRole('button', { name: 'Přehled' }).click();
@@ -212,7 +212,7 @@ test('workouts logged offline sync once after reconnecting, without duplicates',
   // The next workout already knows the values from the unsent one.
   await page.getByRole('button', { name: 'Začít trénink B' }).click();
   const press = page.getByRole('region', { name: 'Low Incline Dumbbell Press' });
-  await expect(press.getByTestId('previous')).toContainText('20 kg × 8');
+  await expect(press.getByTestId('previous')).toContainText('20×8');
   await press.getByRole('button', { name: 'Hotovo, série 1' }).click();
   await finish(page);
   await expect(page.getByTestId('next-day')).toHaveText('Trénink C');
@@ -407,7 +407,7 @@ test('machines: shared list, favourites first, previous values and progress per 
   // Next time the same machine is preselected together with its numbers.
   await page.getByRole('button', { name: 'Začít trénink B' }).click();
   await expect(press.getByRole('button', { name: `Stroj: ${first}` })).toBeVisible();
-  await expect(press.getByTestId('previous')).toContainText(`${first}20 kg × 8`);
+  await expect(press.getByTestId('previous')).toHaveText('20×8');
   await expect(press.getByLabel('Váha, série 1')).toHaveAttribute('placeholder', '20');
 
   // Another machine starts from scratch: numbers from the first one are not offered.
@@ -423,7 +423,8 @@ test('machines: shared list, favourites first, previous values and progress per 
 
   // Third workout: starts on the last machine; switching back brings the first machine's numbers.
   await page.getByRole('button', { name: 'Začít trénink C' }).click();
-  await expect(press.getByTestId('previous')).toContainText(`${second}30 kg × 6`);
+  await expect(press.getByRole('button', { name: `Stroj: ${second}` })).toBeVisible();
+  await expect(press.getByTestId('previous')).toHaveText('30×6');
   await press.getByRole('button', { name: /^Stroj:/ }).click();
   const sheet = page.getByRole('dialog');
   // A favourite goes to the top of the list, right under "no machine".
@@ -433,12 +434,13 @@ test('machines: shared list, favourites first, previous values and progress per 
   await sheet.getByLabel('Hledat nebo přidat stroj').fill('');
   await expect(sheet.getByRole('list', { name: 'Stroje' }).getByRole('listitem').nth(1)).toContainText(first);
   await sheet.getByRole('button', { name: new RegExp(`^${first}`) }).click();
-  await expect(press.getByTestId('previous')).toContainText(`${first}20 kg × 8`);
+  await expect(press.getByRole('button', { name: `Stroj: ${first}` })).toBeVisible();
+  await expect(press.getByTestId('previous')).toHaveText('20×8');
   await expect(press.getByLabel('Váha, série 1')).toHaveAttribute('placeholder', '20');
   await expect(page.getByTestId('progress')).toHaveAttribute('data-saved', 'true');
   await page.reload();
   await expect(press.getByRole('button', { name: `Stroj: ${first}` })).toBeVisible();
-  await expect(press.getByTestId('previous')).toContainText(`${first}20 kg × 8`);
+  await expect(press.getByTestId('previous')).toHaveText('20×8');
   await page.getByRole('button', { name: 'Zahodit trénink' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Zahodit' }).click();
 
@@ -499,7 +501,7 @@ test('free workout: starts empty, exercises are added while training, the plan r
   catalog = page.getByRole('dialog');
   await catalog.getByLabel('Hledat cvik').fill('Leg Press');
   await catalog.getByRole('button', { name: 'Leg Press', exact: true }).click();
-  await expect(legPress.getByTestId('previous')).toContainText('150 kg × 10');
+  await expect(legPress.getByTestId('previous')).toContainText('150×10');
   await expect(legPress.getByLabel('Váha, série 1')).toHaveAttribute('placeholder', '150');
   // An exercise from the plan keeps its prescription from there.
   await page.getByRole('button', { name: 'Přidat cvik' }).click();
@@ -859,14 +861,14 @@ test('own exercise: add it, link a machine, use it in the plan; it cannot be del
   // Next time the machine is filled in again and takes over the numbers logged without one.
   await page.getByRole('button', { name: 'Začít trénink D' }).click();
   await expect(card.getByRole('button', { name: `Stroj: ${machine}` })).toBeVisible();
-  await expect(card.getByTestId('previous')).toContainText('40 kg × 10');
+  await expect(card.getByTestId('previous')).toContainText('40×10');
   await expect(card.getByLabel('Váha, série 1')).toHaveAttribute('placeholder', '40');
   await expect(card.getByTestId('first-time')).toHaveCount(0);
   // Another machine starts from scratch; back on the default one the numbers return.
   await pickMachine(page, card, other);
   await expect(card.getByTestId('first-time')).toBeVisible();
   await pickMachine(page, card, machine);
-  await expect(card.getByTestId('previous')).toContainText('40 kg × 10');
+  await expect(card.getByTestId('previous')).toContainText('40×10');
   await page.getByRole('button', { name: 'Zahodit trénink' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Zahodit' }).click();
 
