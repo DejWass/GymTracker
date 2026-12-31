@@ -114,7 +114,7 @@ function ImprovementSection({ series }: { series: readonly Series[] }) {
           Nezapočteno: {result.waiting} {result.waiting === 1 ? 'cvik má' : result.waiting < 5 ? 'cviky mají' : 'cviků má'} v období jen jeden trénink.
         </p>
       )}
-      <p className="mt-2 text-xs text-zinc-400">Výdrže na čas a cviky s dopomocí se nepočítají, stejně jako série nad 12 opakování a shyby bez zapsané tělesné váhy.</p>
+      <p className="mt-2 text-xs text-zinc-400">Výdrže na čas a cviky s dopomocí se nepočítají, stejně jako shyby bez zapsané tělesné váhy.</p>
     </section>
   );
 }

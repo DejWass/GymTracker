@@ -383,13 +383,14 @@ Beze změny dat a pravidel, jen jak se to ovládá.
   seznamu zmizel. Řada je dál cvik + způsob počítání váhy + stroj; má-li cvik víc řad, přepíná se mezi nimi.
 - **Míry:** Síla (odhad 1RM z nejlepší série tréninku), Váha (nejtěžší série), Objem (váha × opakování za
   všechny pracovní série). Výdrž má čas a případně váhu, cvik s dopomocí jen dopomoc (méně je lépe).
-- **Síla pro vývoj se počítá ze sérií do 12 opakování**, ne do 10. Plán je většinou 8–12 a s hranicí 10 by
-  série na 11 a 12 opakování z grafu vypadly. Odhad 1RM u nejlepší série v seznamu cviků zůstává 1–10.
+- **Síla pro vývoj se počítá ze všech sérií**, opakování nad 20 už odhad nezvyšují (změna 2026-12-31).
+  Původní hranice 12 vyřazovala série v rozsazích 10–15 a 10–20: kdo se zlepšil z 10 na 13 opakování,
+  tomu síla klesla nebo zmizela. Nad 10 opakování je odhad méně přesný, pro srovnání cviku se sebou stačí. Odhad 1RM u nejlepší série v seznamu cviků zůstává 1–10.
 - **Zlepšení podle partií:** každá řada se srovná sama se sebou (síla v prvním tréninku období proti
   poslednímu, v procentech) a partie ukáže průměr svých řad; kilogramy z různých strojů se nikdy nesčítají.
   Celkové číslo je průměr všech řad, ne průměr partií. Období: 4 týdny, 3 měsíce (13 týdnů), vše.
 - **Cvik se počítá jen do hlavní partie**, vedlejší partie do zlepšení nevstupují.
-- **Nepočítají se** výdrže, cviky s dopomocí, série nad 12 opakování, shyby bez tělesné váhy a řady, které
+- **Nepočítají se** výdrže, cviky s dopomocí, shyby bez tělesné váhy a řady, které
   mají v období jediný trénink (ty se vypíšou počtem jako nezapočtené).
 - **Čára zlepšení** je v každém tréninku průměr toho, kde řady stojí proti svému začátku; řada drží poslední
   hodnotu do svého dalšího tréninku. Když se přidá nová řada (začíná na 0 %), čára poklesne.

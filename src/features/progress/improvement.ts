@@ -4,13 +4,14 @@ import { isWorkingSet, movedLoad, seriesKey } from './stats';
 
 /**
  * Strength behind a set, as an estimated one-rep maximum (Epley). For following a trend the estimate
- * is taken up to 12 repetitions, the top of the usual prescription: less exact as an absolute number
- * than the 1–10 estimate shown elsewhere, but it moves when a set goes from 8 to 11 repetitions.
+ * covers every set, not only the 1–10 repetitions of the estimate shown elsewhere: less exact as an
+ * absolute number, but a set never drops out of the trend for having gained repetitions. Those above
+ * 20, the top of the usual prescription, add nothing more.
  */
-export const STRENGTH_MAX_REPS = 12;
+export const STRENGTH_MAX_REPS = 20;
 export function strength(loadKg: number | null, reps: number | null): number | null {
-  if (loadKg === null || reps === null || !(loadKg > 0) || !Number.isInteger(reps) || reps < 1 || reps > STRENGTH_MAX_REPS) return null;
-  return reps === 1 ? loadKg : loadKg * (1 + reps / 30);
+  if (loadKg === null || reps === null || !(loadKg > 0) || !Number.isInteger(reps) || reps < 1) return null;
+  return reps === 1 ? loadKg : loadKg * (1 + Math.min(reps, STRENGTH_MAX_REPS) / 30);
 }
 
 export interface SeriesSession {

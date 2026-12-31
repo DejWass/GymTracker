@@ -22,7 +22,7 @@ const measureLabel = (series: Series, measure: Measure) =>
 
 const measureNote = (series: Series, measure: Measure) =>
   measure === 'strength'
-    ? 'Odhad 1RM z nejlepší série tréninku v kg. Pro vývoj se počítá ze sérií do 12 opakování.'
+    ? 'Odhad 1RM z nejlepší série tréninku v kg. Pro vývoj se počítají všechny série, opakování nad 20 už odhad nezvyšují.'
     : measure === 'volume'
       ? 'Váha × opakování za všechny pracovní série tréninku, v kg.'
       : measure === 'duration'

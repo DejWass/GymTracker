@@ -17,10 +17,13 @@ const press = { exerciseId: 'press', exerciseName: 'Press', primaryMuscle: 'ches
 const fly = { exerciseId: 'fly', exerciseName: 'Fly', primaryMuscle: 'chest' };
 
 describe('strength', () => {
-  it('estimates up to 12 repetitions and not beyond', () => {
+  it('covers every set, with repetitions above 20 adding nothing more', () => {
     expect(strength(100, 1)).toBe(100);
     expect(strength(100, 12)).toBeCloseTo(140, 5);
-    expect(strength(100, 13)).toBeNull();
+    expect(strength(100, 13)).toBeCloseTo(100 * (1 + 13 / 30), 5);
+    expect(strength(100, 20)).toBeCloseTo(100 * (1 + 20 / 30), 5);
+    expect(strength(100, 35)).toBe(strength(100, 20));
+    expect(strength(100, 0)).toBeNull();
     expect(strength(0, 8)).toBeNull();
     expect(strength(null, 8)).toBeNull();
     expect(strength(100, null)).toBeNull();
@@ -149,6 +152,12 @@ describe('muscleImprovement', () => {
 
   it('has nothing to say without two workouts of anything', () => {
     expect(muscleImprovement(buildSeries(sessions.slice(0, 1)), null)).toMatchObject({ overall: null, counted: 0, waiting: 2, muscles: [] });
+  });
+
+  it('sees progress when the best sets grow past 12 repetitions', () => {
+    const sets = (...reps: number[]) => reps.map((r, i) => set({ ...fly, setNumber: i + 1, weightKg: 10, reps: r }));
+    const result = muscleImprovement(buildSeries([session('2026-12-07T10:00:00Z', sets(10, 9, 6)), session('2026-12-30T10:00:00Z', sets(13, 13, 7))]), null);
+    expect(result.overall).toBeCloseTo((1 + 13 / 30) / (1 + 10 / 30) - 1, 10);
   });
 
   it('leaves out holds and assisted exercises', () => {
