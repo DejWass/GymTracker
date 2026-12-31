@@ -134,8 +134,8 @@ Startovní `migration.sql` ze zadání se nikdy nespouštěla. Platná je
 - Do katalogu přidán `seated_cable_fly`.
 
 - **Shazovačka.** `workout_sets.drop_set`: řádek navazující na sérii nad ním s menší vahou a bez
-  pauzy. Zapisuje se, ale není to pracovní série: nepočítá se do „x/y sérií", do týdenního
-  objemu, do minulých hodnot ani do návrhu progrese. Před shazovačkou se nespouští pauza.
+  pauzy. Zapisuje se, ale není to pracovní série: nepočítá se do „x/y sérií", do týdenních
+  sérií, do síly, do minulých hodnot ani do návrhu progrese. Před shazovačkou se nespouští pauza.
 - **Ukončit cvik.** Nedokončené série se zahodí a karta se sbalí; bez jediné hotové série se cvik
   bere jako přeskočený. Kartu jde znovu otevřít a série přidat.
 - **Přesun cviku** o jedno místo nahoru / dolů; superset se přesouvá celý a je v rámečku.
@@ -382,10 +382,13 @@ Beze změny dat a pravidel, jen jak se to ovládá.
   všech tréninků cviku se všemi pracovními sériemi (odkaz do Historie). Malý graf v rozbaleném řádku
   seznamu zmizel. Řada je dál cvik + způsob počítání váhy + stroj; má-li cvik víc řad, přepíná se mezi nimi.
 - **Míry:** Síla (odhad 1RM z nejlepší série tréninku), Váha (nejtěžší série), Objem (váha × opakování za
-  všechny pracovní série). Výdrž má čas a případně váhu, cvik s dopomocí jen dopomoc (méně je lépe).
+  všechny pracovní série včetně shazovaček). Výdrž má čas a případně váhu, cvik s dopomocí jen dopomoc (méně je lépe).
 - **Síla pro vývoj se počítá ze všech sérií**, opakování nad 20 už odhad nezvyšují (změna 2026-12-31).
   Původní hranice 12 vyřazovala série v rozsazích 10–15 a 10–20: kdo se zlepšil z 10 na 13 opakování,
   tomu síla klesla nebo zmizela. Nad 10 opakování je odhad méně přesný, pro srovnání cviku se sebou stačí. Odhad 1RM u nejlepší série v seznamu cviků zůstává 1–10.
+- **Shazovačky v detailu cviku (2026-12-31):** přičítají se jen do Objemu; u tréninku je vidět, kolik z něj
+  dělají, a jejich opakování stojí za sérií, na kterou navázaly (`21,25 × 7 → 3/3`). Série se shazováním
+  zůstává jednou sérií a do síly nevstupuje: opakování v shazovačce určuje hlavně únava před ní.
 - **Zlepšení podle partií:** každá řada se srovná sama se sebou (síla v prvním tréninku období proti
   poslednímu, v procentech) a partie ukáže průměr svých řad; kilogramy z různých strojů se nikdy nesčítají.
   Celkové číslo je průměr všech řad, ne průměr partií. Období: 4 týdny, 3 měsíce (13 týdnů), vše.

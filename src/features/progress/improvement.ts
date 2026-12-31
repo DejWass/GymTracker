@@ -19,12 +19,16 @@ export interface SeriesSession {
   completedAt: string;
   /** Completed working sets, in the order done. */
   sets: HistorySet[];
+  /** Completed drop sets, in the order done. They add to the volume and to nothing else. */
+  drops: HistorySet[];
   /** Best strength estimate among the sets. */
   strength: number | null;
   /** Heaviest logged weight; with assistance the lightest, which is the better one. */
   weightKg: number | null;
-  /** Load times repetitions over all sets. */
+  /** Load times repetitions over all sets, drop sets included. */
   volumeKg: number | null;
+  /** The part of the volume done in drop sets; null without any. */
+  dropVolumeKg: number | null;
   /** Longest hold. */
   durationSeconds: number | null;
 }
@@ -47,6 +51,29 @@ const best = (values: Array<number | null>, pick: (...v: number[]) => number): n
   return known.length === 0 ? null : pick(...known);
 };
 
+const isDrop = (set: HistorySet) => set.completed && !set.warmup && set.dropSet === true;
+const inOrder = (a: HistorySet, b: HistorySet) => a.exercisePosition - b.exercisePosition || a.setNumber - b.setNumber;
+
+/** Load times repetitions, summed; null when no set has both. */
+function volumeOf(sets: readonly HistorySet[], bodyweightKg: number | null): number | null {
+  const known = sets.flatMap((s) => {
+    const load = s.trackingType === 'duration' ? null : movedLoad(s.weightConvention, s.weightKg, bodyweightKg);
+    return load === null || s.reps === null ? [] : [load * s.reps];
+  });
+  return known.length === 0 ? null : known.reduce((sum, v) => sum + v, 0);
+}
+
+/** Working sets, each with the drop sets that followed it. */
+export function setsWithDrops(session: Pick<SeriesSession, 'sets' | 'drops'>): Array<{ set: HistorySet; drops: HistorySet[] }> {
+  const blocks = session.sets.map((set) => ({ set, drops: [] as HistorySet[] }));
+  for (const drop of session.drops) {
+    // A drop set always follows a working set; should that one be on another machine, the first here takes it.
+    const owner = blocks.findLast((b) => inOrder(b.set, drop) < 0) ?? blocks[0];
+    owner?.drops.push(drop);
+  }
+  return blocks;
+}
+
 /** Every exercise-on-a-machine series with what was done in each workout. */
 export function buildSeries(sessions: readonly HistorySession[]): Series[] {
   const all = new Map<string, Series>();
@@ -58,19 +85,21 @@ export function buildSeries(sessions: readonly HistorySession[]): Series[] {
       groups.set(key, [...(groups.get(key) ?? []), set]);
     }
     for (const [key, unsorted] of groups) {
-      const sets = [...unsorted].sort((a, b) => a.setNumber - b.setNumber);
+      const sets = [...unsorted].sort(inOrder);
+      const drops = session.sets.filter((s) => isDrop(s) && seriesKey(s) === key).sort(inOrder);
       const last = sets[sets.length - 1]!;
       const timed = last.trackingType === 'duration';
       const assisted = last.weightConvention === 'assisted_load';
       const loads = sets.map((s) => movedLoad(s.weightConvention, s.weightKg, session.bodyweightKg));
-      const volumes = sets.map((s, i) => (timed || loads[i] == null || s.reps === null ? null : loads[i] * s.reps));
       const entry: SeriesSession = {
         sessionId: session.id,
         completedAt: session.completedAt,
         sets,
+        drops,
         strength: timed ? null : best(sets.map((s, i) => strength(loads[i] ?? null, s.reps)), Math.max),
         weightKg: best(sets.map((s) => s.weightKg), assisted ? Math.min : Math.max),
-        volumeKg: volumes.some((v) => v !== null) ? volumes.reduce<number>((sum, v) => sum + (v ?? 0), 0) : null,
+        volumeKg: volumeOf([...sets, ...drops], session.bodyweightKg),
+        dropVolumeKg: volumeOf(drops, session.bodyweightKg),
         durationSeconds: timed ? best(sets.map((s) => s.durationSeconds ?? null), Math.max) : null,
       };
       const series = all.get(key);

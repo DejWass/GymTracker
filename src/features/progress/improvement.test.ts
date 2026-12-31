@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { withOlder } from '../history/model';
 import type { HistorySession, HistorySet } from '../history/types';
-import { buildSeries, change, indexLine, lowerIsBetter, measuresOf, muscleImprovement, periodStart, pointsOf, record, strength } from './improvement';
+import { buildSeries, change, indexLine, lowerIsBetter, measuresOf, muscleImprovement, periodStart, pointsOf, record, setsWithDrops, strength } from './improvement';
 
 let counter = 0;
 const set = (over: Partial<HistorySet> = {}): HistorySet => ({
@@ -39,10 +39,30 @@ describe('buildSeries', () => {
     expect(series.map((s) => s.key)).toEqual(['hack_squat|machine', 'hack_squat|machine|m1']);
     const plain = series[0]!;
     expect(plain.sessions.map((s) => s.sets.map((x) => x.reps))).toEqual([[10], [11, 8]]);
-    expect(plain.sessions[1]!).toMatchObject({ weightKg: 100, volumeKg: 1900 });
+    // The drop set (60 × 12) counts for the volume only.
+    expect(plain.sessions[1]!).toMatchObject({ weightKg: 100, volumeKg: 2620, dropVolumeKg: 720 });
+    expect(plain.sessions[0]!).toMatchObject({ volumeKg: 950, dropVolumeKg: null });
     expect(plain.sessions[1]!.strength).toBeCloseTo(100 * (1 + 11 / 30), 5);
     expect(measuresOf(plain)).toEqual(['strength', 'weight', 'volume']);
     expect(pointsOf(plain, 'weight').map((p) => p.value)).toEqual([95, 100]);
+  });
+
+  it('keeps drop sets with the set they followed', () => {
+    const drop = (setNumber: number, weightKg: number, reps: number, over: Partial<HistorySet> = {}) => set({ setNumber, weightKg, reps, dropSet: true, ...over });
+    const [series] = buildSeries([
+      session('2026-12-30T10:00:00Z', [
+        drop(5, 15, 3), set({ setNumber: 1, weightKg: 20, reps: 12 }), drop(2, 15, 6), set({ setNumber: 3, weightKg: 20, reps: 7 }), drop(4, 17.5, 4),
+        drop(6, 10, 3, { completed: false }),
+      ]),
+    ]);
+    const only = series!.sessions[0]!;
+    expect(setsWithDrops(only).map((b) => [b.set.reps, b.drops.map((d) => d.reps)])).toEqual([[12, [6]], [7, [4, 3]]]);
+    expect(only).toMatchObject({ volumeKg: 380 + 205, dropVolumeKg: 205, weightKg: 20 });
+    expect(only.strength).toBeCloseTo(28, 5);
+  });
+
+  it('starts no series from drop sets alone', () => {
+    expect(buildSeries([session('2026-12-30T10:00:00Z', [set({ dropSet: true })])])).toEqual([]);
   });
 
   it('gives added load a strength only with bodyweight', () => {

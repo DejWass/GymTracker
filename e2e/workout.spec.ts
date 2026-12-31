@@ -390,6 +390,13 @@ test('reorder exercises, log a drop set and end an exercise early', async ({ pag
   // Next time only the working set counts as "last time".
   await page.getByRole('button', { name: 'A', exact: false }).filter({ hasText: 'sérií' }).first().click();
   await expect(page.getByText('Minule 20 kg × 8', { exact: true })).toBeVisible();
+
+  // The exercise's own screen: the drop set follows its set and adds to the volume.
+  await page.getByRole('link', { name: 'Progres' }).click();
+  await page.getByRole('list', { name: 'Cviky', exact: true }).getByRole('link', { name: /Low Incline Dumbbell Press/ }).click();
+  const workouts = page.getByRole('list', { name: 'Tréninky cviku' });
+  await expect(workouts).toContainText('20 × 8 → 6');
+  await expect(workouts).toContainText('objem 244 kg, z toho shazovačky 84 kg');
 });
 
 test('machines: shared list, favourites first, previous values and progress per machine', async ({ page }) => {

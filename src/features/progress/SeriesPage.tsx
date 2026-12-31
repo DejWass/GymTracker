@@ -10,7 +10,7 @@ import { OfflineNote } from '../history/HistoryPage';
 import { getFullHistory } from '../history/repository';
 import type { HistorySet } from '../history/types';
 import { conventionLabel, muscleLabel } from '../plans/format';
-import { buildSeries, change, lowerIsBetter, measuresOf, periodStart, pointsOf, record, seriesPath, type Change, type Measure, type Series } from './improvement';
+import { buildSeries, change, lowerIsBetter, measuresOf, periodStart, pointsOf, record, seriesPath, setsWithDrops, type Change, type Measure, type Series, type SeriesSession } from './improvement';
 import { LineChart } from './LineChart';
 
 const longDate = new Intl.DateTimeFormat('cs-CZ', { day: 'numeric', month: 'numeric', year: '2-digit' });
@@ -24,7 +24,7 @@ const measureNote = (series: Series, measure: Measure) =>
   measure === 'strength'
     ? 'Odhad 1RM z nejlepší série tréninku v kg. Pro vývoj se počítají všechny série, opakování nad 20 už odhad nezvyšují.'
     : measure === 'volume'
-      ? 'Váha × opakování za všechny pracovní série tréninku, v kg.'
+      ? 'Váha × opakování za všechny pracovní série tréninku včetně shazovaček, v kg.'
       : measure === 'duration'
         ? 'Nejdelší výdrž tréninku v sekundách.'
         : series.weightConvention === 'assisted_load'
@@ -37,6 +37,12 @@ const setText = (set: HistorySet) =>
       ? `${formatNumber(set.weightKg)} kg × ${set.durationSeconds ?? '–'} s`
       : `${set.durationSeconds ?? '–'} s`
     : `${set.weightKg === null ? '–' : formatNumber(set.weightKg)} × ${set.reps ?? '–'}`;
+
+/** "21,25 × 7 → 3/3": the set, then the repetitions of the drop sets after it. */
+const workoutText = (session: SeriesSession) =>
+  setsWithDrops(session)
+    .map(({ set, drops }) => setText(set) + (drops.length > 0 ? ` → ${drops.map((d) => d.reps ?? '–').join('/')}` : ''))
+    .join(' · ');
 
 function ChangeTile({ title, result, unit, lower }: { title: string; result: Change | null; unit: string; lower: boolean }) {
   const good = result !== null && result.diff !== 0 && result.diff > 0 !== lower;
@@ -186,12 +192,19 @@ export function SeriesPage() {
             <li key={s.sessionId}>
               <Link to={`/historie/${s.sessionId}`} className="flex min-h-12 items-baseline gap-3 px-3 py-2 active:bg-zinc-800">
                 <span className="w-[4.5rem] shrink-0 text-sm whitespace-nowrap text-zinc-400 tabular-nums">{longDate.format(new Date(s.completedAt))}</span>
-                <span className="text-sm tabular-nums">{s.sets.map(setText).join(' · ')}</span>
+                <span className="text-sm tabular-nums">
+                  {workoutText(s)}
+                  {s.dropVolumeKg !== null && s.volumeKg !== null && (
+                    <span className="block text-xs text-zinc-400">
+                      objem {round(s.volumeKg)} kg, z toho shazovačky {round(s.dropVolumeKg)} kg
+                    </span>
+                  )}
+                </span>
               </Link>
             </li>
           ))}
         </ul>
-        <p className="mt-2 text-xs text-zinc-400">Dokončené pracovní série. Zahřívací série a shazovačky se nepočítají.</p>
+        <p className="mt-2 text-xs text-zinc-400">Dokončené pracovní série, za šipkou opakování shazovaček. Shazovačky se počítají jen do objemu, zahřívací série nikam.</p>
       </section>
     </Screen>
   );
